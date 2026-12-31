@@ -250,9 +250,10 @@ model('potted_plant_01', (-2.1, 3.45, 0), 20, 1.05)
 model('potted_plant_04', (0.72, 3.88, 0.82), 0, 1.0)
 model('ceramic_vase_03', (-0.40, 3.90, 0.82), 0, 0.7)
 model('hanging_picture_frame_01', (-1.86, 3.87, 1.18), 0, 1.0)
-model('hanging_picture_frame_02', (-1.22, 3.87, 1.36), 0, 0.8)
+if LOOK != 'b':  # In B this piece of wall is kept free for the light that lives on it.
+    model('hanging_picture_frame_02', (-1.22, 3.87, 1.36), 0, 0.8)
 # The frames come empty: quiet prints of our own, bands like a horizon.
-for x, z, w, h in ((-1.86, 1.60, 0.50, 0.74), (-1.22, 1.56, 0.50, 0.29)):
+for x, z, w, h in ((-1.86, 1.60, 0.50, 0.74), (-1.22, 1.56, 0.50, 0.29))[:1 if LOOK == 'b' else 2]:
     box('print', (x - w / 2, 3.845, z - h / 2), (x + w / 2, 3.858, z + h / 2), material('paper', None, (0.72, 0.68, 0.60) if LOOK != 'a' else (0.25, 0.23, 0.18), rough=0.9), 0)
     for i in range(5):
         c = [(0.20, 0.30, 0.33), (0.45, 0.42, 0.33), (0.55, 0.30, 0.18), (0.16, 0.20, 0.18), (0.62, 0.55, 0.42)][i]
@@ -312,7 +313,7 @@ if LAYER == 'day':
     portal.data.cycles.is_portal = True
     hall = {'a': (9, (1.0, 0.50, 0.18)), 'b': (26, (1, 0.97, 0.92)), 'c': (16, (1.0, 0.72, 0.42))}[LOOK]
     light('AREA', (1.5, N + 1.6, 2.5), (1.6, N + 1.2, 0), *hall, size=0.7)
-    sun = {'b': (7.0, (1, 0.93, 0.82), (0.42, 3.9, 1.95), (0.02, 1.5, 0.46)), 'c': (5.0, (1, 0.62, 0.32), (0.75, 3.9, 1.75), (-1.2, 1.2, 0.2))}.get(LOOK)
+    sun = {'b': (7.0, (1, 0.93, 0.82), (0.15, 3.9, 1.95), (0.06, 1.5, 0.46)), 'c': (5.0, (1, 0.62, 0.32), (0.75, 3.9, 1.75), (-1.2, 1.2, 0.2))}.get(LOOK)
     if sun:
         light('SUN', sun[2], sun[3], sun[0], sun[1], angle=0.012)
     # The part of the home behind the person: a weak, wide light, as from another window.
