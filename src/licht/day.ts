@@ -6,14 +6,15 @@ import { T, type N } from '../tsl.ts'
 const { vec3, smoothstep, step } = T
 
 export const HALF = 0.68
-export const HEIGHT = 0.655
-export const DEPTH = -1.76
-export const xOf = (hour: number): number => ((hour - 14) / 6) * HALF
+export const HEIGHT = 0.63
+export const DEPTH = -1.83
+/** The three appointments lie where the sun falls through the two panes, beside the shadow of the bar between them. */
+export const xOf = (hour: number): number => (hour - 12) * 0.11 - 0.1
 
 export const EVENTS = [
-  { hour: 9.5, text: '9:30\nZahnarzt', r: 0.031 },
-  { hour: 12, text: '12 Uhr\nEssen mit Anna', r: 0.036 },
-  { hour: 15.2, text: '15 Uhr\nBesprechung', r: 0.046 },
+  { hour: 9.5, text: '9:30\nZahnarzt', r: 0.044 },
+  { hour: 12, text: '12 Uhr\nEssen mit Anna', r: 0.050 },
+  { hour: 15.2, text: '15 Uhr\nBesprechung', r: 0.060 },
 ] as const
 export const RAIN = xOf(15.2)
 /** The day grows from where the living light meets the table. */

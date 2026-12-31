@@ -1,0 +1,159 @@
+/** The water itself: found by a ray, bent on the way in and out, and seen against the real place behind it. */
+import { useFrame } from '@react-three/fiber'
+import { useMemo, useRef } from 'react'
+import { BoxGeometry, MeshBasicNodeMaterial, type Mesh, type Vector4 } from 'three/webgpu'
+import { mirrored } from '../parts/surface.ts'
+import { directionTo, type Light } from '../room/light.ts'
+import { TABLE } from '../room/places.ts'
+import { now } from '../story/story.ts'
+import { T, type N } from '../tsl.ts'
+import { DEPTH, HEIGHT, inBeam, RAIN, xOf } from './day.ts'
+import { tides } from './director.ts'
+import { sharpness } from './quality.ts'
+import { cast, distance, drops, storm, sunward } from './water.ts'
+
+const { Fn, If, Loop, Break, Discard, vec3, vec4, float, mix, step, smoothstep, dot, length, max, min, normalize, refract, reflect, exp, positionWorld, cameraPosition, cameraViewMatrix, cameraNear, cameraFar, viewZToPerspectiveDepth } = T
+
+/** Water has 1.33. A little less keeps more of the room recognisable in a stream this thin. */
+const DENSITY = 1.24
+
+const BOX = { x: 0, y: 0.67, z: -1.76, w: 1.52, h: 0.42, d: 0.62 }
+
+const skin = (p: N): N => {
+  const e = 0.0014
+  const corners = [vec3(1, -1, -1), vec3(-1, -1, 1), vec3(-1, 1, -1), vec3(1, 1, 1)]
+  return normalize(corners.map((k) => k.mul(distance(p.add(k.mul(e))))).reduce((a, b) => a.add(b)))
+}
+
+/** The room as it lies behind a point in the water, with the light the water throws on the table. */
+const behind = (light: Light, p: N, d: N): N => {
+  const down = min(d.y, -0.0001)
+  const far = min(float(-3.9).sub(p.z).div(min(d.z, -0.02)), p.y.negate().div(down)).clamp(0, 6)
+  const k = float(TABLE.y).sub(p.y).div(down)
+  const on = p.add(d.mul(k)).toVar()
+  const table = step(d.y, -0.001).mul(step(TABLE.left, on.x)).mul(step(on.x, TABLE.right)).mul(step(TABLE.far, on.z)).mul(step(on.z, TABLE.near)).toVar()
+  const at = directionTo(mix(p.add(d.mul(far)), on, table)).toVar()
+  const c = light.seen(at, float(0.4)).toVar()
+  If(table.greaterThan(0.5), () => {
+    const l = cast(on).toVar()
+    c.assign(c.mul(l.x.oneMinus()).add(light.albedo(at).mul(l.yzw)))
+  })
+  return c
+}
+
+const waterOf = (light: Light, steps: number): MeshBasicNodeMaterial => {
+  const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: true })
+  m.colorNode = Fn(() => {
+    const eye = cameraPosition
+    const v = normalize(positionWorld.sub(eye)).toVar()
+    const t = length(positionWorld.sub(eye)).toVar()
+    const inv = vec3(1).div(v)
+    const b = vec3(BOX.x, BOX.y, BOX.z).sub(eye).mul(inv).add(vec3(BOX.w, BOX.h, BOX.d).mul(0.5).mul(inv.abs()))
+    const end = min(b.x, min(b.y, b.z)).toVar()
+    const best = float(1).toVar()
+    const at = t.toVar()
+    Loop(steps, () => {
+      const d = distance(eye.add(v.mul(t))).toVar()
+      const r = d.div(t)
+      If(r.lessThan(best), () => {
+        best.assign(r)
+        at.assign(t)
+      })
+      If(d.lessThan(0.0004).or(t.greaterThan(end)), () => Break())
+      t.addAssign(d.mul(0.8))
+    })
+    // How much of the pixel is water: soft edges without more samples.
+    const cover = smoothstep(float(1.3).div(sharpness), 0, best).toVar()
+    // A narrow seam around it still counts as water for the focus, else its edge would fray.
+    If(best.greaterThan(float(3.5).div(sharpness)), () => Discard())
+    const p = eye.add(v.mul(at)).toVar()
+    const n = skin(p).toVar()
+    const s = storm(p.x).toVar()
+    const inside = normalize(refract(v, n, 1 / DENSITY)).toVar()
+    const way = float(0.003).toVar()
+    Loop(12, () => {
+      const d = distance(p.add(inside.mul(way))).negate().toVar()
+      If(d.lessThan(0.0004), () => Break())
+      way.addAssign(max(d, 0.0016))
+    })
+    const p2 = p.add(inside.mul(way)).toVar()
+    const n2 = skin(p2).toVar()
+    const bent = refract(inside, n2.negate(), DENSITY).toVar()
+    // At a flat angle the light stays in and is thrown back.
+    const out = normalize(mix(reflect(inside, n2.negate()), bent, step(0.1, length(bent)))).toVar()
+    const c = behind(light, p2, out).toVar()
+    // Clear, a little green-blue where it is deep; heavy and dark under the rain.
+    const thickness = way.min(0.12)
+    c.mulAssign(exp(mix(vec3(4.6, 1.7, 1.3), vec3(11, 7.6, 6.2), s).mul(thickness).negate()))
+    c.mulAssign(mix(vec3(1), vec3(0.40, 0.46, 0.54), s.mul(0.85)))
+    const sunny = inBeam(p2, 0.05).toVar()
+    const calm = s.mul(0.9).oneMinus()
+    // The sun through the water, and warm light held in the round of noon.
+    c.addAssign(vec3(1, 0.93, 0.80).mul(sunward(out).pow(90).mul(4)).mul(sunny).mul(calm))
+    const noon = p.x.sub(xOf(12)).div(0.05).pow(2).negate().exp()
+    c.addAssign(vec3(1, 0.62, 0.22).mul(noon).mul(thickness).mul(4.5).mul(smoothstep(0.7, 1, tides.day.node)))
+    const face = max(dot(n, v.negate()), 0)
+    const mirror = float(0.02).add(face.oneMinus().pow(5).mul(0.98)).toVar()
+    const back = reflect(v, n).toVar()
+    c.assign(mix(c, light.seen(mirrored(back), float(1)), mirror))
+    c.addAssign(vec3(1, 0.95, 0.86).mul(sunward(back).pow(420)).mul(14).mul(inBeam(p, 0.05)).mul(calm))
+    return vec4(c, cover)
+  })()
+  // For the depth of field it is enough to know that the water hangs where the stream does.
+  const u = positionWorld.sub(cameraPosition)
+  const where = cameraPosition.add(u.mul(float(DEPTH).sub(cameraPosition.z).div(u.z)))
+  m.depthNode = viewZToPerspectiveDepth(cameraViewMatrix.mul(vec4(where, 1)).z, cameraNear, cameraFar)
+  return m
+}
+
+const box = new BoxGeometry(BOX.w, BOX.h, BOX.d).translate(BOX.x, BOX.y, BOX.z)
+
+const fract = (x: number) => x - Math.floor(x)
+
+/** Drops that part from the stream and join it again further on, and those the rain throws up. */
+const move = (life: number): void => {
+  const open = tides.day.value
+  const rain = tides.rain.value
+  const surface = (x: number) => HEIGHT + 0.014 * Math.sin(x * 4 + life * 0.7)
+  drops.forEach((d: Vector4, i) => {
+    if (i < 4) {
+      const long = 4.6 + i * 1.3
+      const turn = life / long + i * 0.29
+      const k = fract(turn)
+      const from = [-0.5, -0.24, 0.02, 0.42][i] as number
+      const x = from + 0.15 * k + 0.02 * Math.sin(Math.floor(turn) * 2.4)
+      const side = i % 2 ? 1 : -1
+      const high = Math.sin(k * Math.PI)
+      const size = 0.0085 + 0.0022 * (i % 3)
+      d.set(x, surface(x) + 0.010 + (0.055 + 0.012 * i) * high, DEPTH + side * 0.022 * high, open > 0.9 ? size * Math.min(1, high * 3) - 0.012 * (1 - Math.min(1, high * 3)) : -1)
+    } else if (i < 9) {
+      // Up fast, down fast, as a splash does.
+      const long = 0.62 + 0.11 * (i - 4)
+      const turn = life / long + i * 0.37
+      const k = fract(turn)
+      const r = fract(Math.sin(Math.floor(turn) * 12.9 + i * 78.2) * 43758.5)
+      const x = RAIN + (r - 0.5) * 0.12 + (r - 0.5) * 0.06 * k
+      const high = 4 * k * (1 - k)
+      d.set(x, surface(x) + 0.036 + 0.060 * high * (0.5 + r), DEPTH + 0.05 * (fract(r * 7.3) - 0.3) * (0.4 + k), rain > 0.05 ? 0.0055 * rain * Math.min(1, high * 2.5) - 0.006 * (1 - Math.min(1, high * 2.5)) : -1)
+    }
+  })
+  leaving(drops[9] as Vector4, surface)
+}
+
+/** The person: first into the rain, then ahead of it. */
+const leaving = (d: Vector4, surface: (x: number) => number): void => {
+  const { late, early } = tides
+  const x = early.value > 0.001 ? xOf(14.2) - 0.24 * early.value : xOf(13.2) + 0.12 * late.value
+  const there = Math.max(late.value, early.value)
+  d.set(x, surface(x) + 0.03 + 0.055 * there, DEPTH + 0.02 * there, there > 0.001 ? 0.015 * there - 0.008 * (1 - there) : -1)
+}
+
+export const Stream = ({ light, steps }: { light: Light; steps: number }) => {
+  const material = useMemo(() => waterOf(light, steps), [light, steps])
+  const mesh = useRef<Mesh>(null)
+  useFrame(() => {
+    if (mesh.current) mesh.current.visible = tides.day.value > 0.0005
+    move(now.life.value as number)
+  })
+  return <mesh ref={mesh} geometry={box} material={material} frustumCulled={false} renderOrder={4} />
+}

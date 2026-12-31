@@ -12,7 +12,7 @@ const rad = Math.PI / 180
 /** How each film is exposed: the brightest it shows, the day, the lamp before and after "etwas wärmer", and how much the day steps back for it. */
 const GRADE = {
   a: { cap: 1.5, day: 11, lamp: 1.5, cool: '#ffd9a8', warm: '#ff9a45', more: 1.55, dim: 0.75, sky: '#ffffff' },
-  b: { cap: 2.4, day: 2.1, lamp: 0.8, cool: '#fff1e0', warm: '#ffb066', more: 2.6, dim: 0.42, sky: '#ffffff' },
+  b: { cap: 1.2, day: 2.1, lamp: 0.8, cool: '#fff1e0', warm: '#ffb066', more: 2.6, dim: 0.42, sky: '#ffffff' },
   c: { cap: 2.0, day: 23, lamp: 0.85, cool: '#fff0dc', warm: '#ffa04e', more: 1.9, dim: 0.6, sky: '#d6ecff' },
 } as const
 

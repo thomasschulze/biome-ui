@@ -198,6 +198,8 @@ export class Director {
     if (this.focus === 'way' && this.sinceWay > 9) this.home()
     for (const t of Object.values(tides)) t.step(dt)
     now.warm.value = warm.value
+    now.rain.value = rain.value
+    now.day.value = day.value
     now.way.value = way.value
 
     this.steer(dt, calm)
@@ -214,7 +216,7 @@ export class Director {
     for (const g of Object.values(view)) g.step(dt)
 
     // The light is where the attention is.
-    let size = 0.1
+    let size: number
     if (this.focus === 'rest') {
       spot.set(-0.315 + 0.022 * Math.sin(life * 0.43) + 0.010 * Math.sin(life * 1.1), 0.088 + 0.014 * Math.sin(life * 0.61 + 1), -0.945)
       if (gaze.byHand) {
@@ -225,7 +227,7 @@ export class Director {
       size = 0.098 + 0.010 * Math.sin(life * 0.9)
     } else if (this.focus === 'day') {
       // It lies on the table first, then it has become the stream.
-      spot.set(0.12, 0.46, -1.45).sub(eye).normalize()
+      spot.set(0.12, 0.46, -1.52).sub(eye).normalize()
       size = 0.14 * (1 - tides.day.value) + 0.0001
     } else if (this.focus === 'lamp') {
       spot.copy(BULB).sub(eye).normalize()
@@ -287,3 +289,6 @@ export class Film {
     return this.director
   }
 }
+
+/** The director a person steers, and how much things may move of their own: less if the system asks for calm. */
+export const stage = { director: new Director(), calm: 1 }
