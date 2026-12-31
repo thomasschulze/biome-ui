@@ -16,7 +16,7 @@ const life = now.life
 const open = tides.day.node as N
 const rain = tides.rain.node as N
 
-export const DROPS = 10
+export const DROPS = 14
 /** Droplets beside the stream: place and radius. A negative radius is no droplet yet. */
 export const drops = Array.from({ length: DROPS }, () => new Vector4(0, 0, 0, -1))
 const dropNodes = uniformArray(drops, 'vec4') as N
@@ -37,10 +37,15 @@ const left = mix(float(SEED - 0.02), float(-HALF), open)
 const right = mix(float(SEED + 0.02), float(HALF), open)
 
 const thick = (x: N): N => {
-  let r: N = float(0.029).add(sin(x.mul(21).add(life.mul(1.1))).mul(0.0035)).add(sin(x.mul(38).sub(life.mul(1.7))).mul(0.002))
-  for (const e of EVENTS) r = r.add(bump(x, xOf(e.hour), e.r * 1.15).mul(e.r - 0.026).mul(smoothstep(0.35, 0.95, open)))
-  const end = min(x.sub(left), right.sub(x)).div(0.13).clamp(0, 1)
-  return r.mul(end.mul(float(2).sub(end)).max(0).sqrt()).mul(smoothstep(0, 0.12, open))
+  // Waves of thickness run through it with the day, from morning to evening; between them it is thin.
+  const slow = sin(x.mul(13).sub(life.mul(0.9)).add(sin(x.mul(5.3).add(life.mul(0.31))).mul(1.4)))
+  let r: N = float(0.0235).add(slow.mul(0.0062)).add(sin(x.mul(29).sub(life.mul(2.1))).mul(0.0030)).add(sin(x.mul(52).sub(life.mul(3.3)).add(slow)).mul(0.0016))
+  for (const e of EVENTS) r = r.add(bump(x, xOf(e.hour), e.r * 1.15).mul(e.r - 0.022).mul(smoothstep(0.35, 0.95, open)))
+  // The ends run out into a thread with beads on it.
+  const end = min(x.sub(left), right.sub(x)).max(0).toVar()
+  const body = smoothstep(0, 0.30, end.add(slow.mul(0.03)))
+  const bead = sin(end.mul(74).add(life.mul(1.2))).mul(0.5).add(0.5).pow(3).mul(0.0042)
+  return r.mul(body.mul(0.95)).add(float(0.0022).add(bead).mul(body.oneMinus())).mul(smoothstep(0, 0.02, end)).mul(smoothstep(0, 0.12, open))
 }
 
 const smin = (a: N, b: N, k: number): N => {
@@ -58,7 +63,7 @@ export const distance: N = Fn(([p]: N[]) => {
   // Small waves that run along; where it rains they are short, steep and restless.
   const slow = sin(p.x.mul(47).sub(life.mul(2.1)).add(sin(p.z.mul(40).add(life)).mul(1.3)).add(p.y.mul(22)))
   const quick = sin(p.x.mul(171).add(life.mul(9)).add(sin(p.z.mul(120).sub(life.mul(5))).mul(1.6))).mul(sin(p.y.mul(150).add(p.z.mul(133)).sub(life.mul(8))))
-  d.subAssign(slow.mul(0.0011).add(quick.mul(s).mul(0.0022)))
+  d.subAssign(slow.mul(0.0014).add(sin(p.x.mul(83).sub(life.mul(3.7)).add(p.z.mul(70))).mul(0.0007)).mul(smoothstep(0.008, 0.025, thick(x))).add(quick.mul(s).mul(0.0022)))
   for (let i = 0; i < DROPS; i++) {
     const b = dropNodes.element(i)
     d.assign(smin(d, length(p.sub(b.xyz)).sub(b.w), 0.02))
@@ -113,10 +118,12 @@ export const cast: N = Fn(([p]: N[]) => {
   const spill = exp(k.div(2.6).pow(2).negate()).mul(mesh).mul(0.42)
   const bright = focus.add(rim).add(near.mul(mesh).mul(1.25)).add(spill).mul(size).mul(s.mul(0.72).oneMinus()).toVar()
   // Noon: a full round of water gathers the sun to one point.
-  const noon = length(vec2(x.sub(xOf(12)), u)).toVar()
-  const heart = exp(noon.div(0.012).pow(2).negate()).mul(2.6).add(exp(noon.div(0.05).pow(2).negate()).mul(0.8)).mul(smoothstep(0.7, 1, open))
+  const noon = length(vec2(x.sub(xOf(12)), u.mul(0.8))).toVar()
+  const heart = exp(noon.div(0.020).pow(2).negate()).mul(2.2).add(exp(noon.div(0.085).pow(2).negate()).mul(mesh.mul(0.5).add(0.75))).mul(smoothstep(0.6, 1, open)).toVar()
   const cloud = exp(length(vec2(x.sub(RAIN).div(0.19), p.z.sub(CAST.z + 0.01).div(0.17))).pow(2).negate()).mul(rain).mul(0.72)
-  const dark = max(near.mul(0.72).mul(size), cloud).toVar()
+  // The sun of the day is strongest at noon; morning and evening are quieter.
+  const quiet = exp(length(vec2(x.sub(xOf(12)).div(0.17), p.z.sub(CAST.z + 0.03).div(0.17))).pow(2).negate()).oneMinus().mul(0.40).mul(smoothstep(0.4, 1, open))
+  const dark = max(near.mul(0.72).mul(size).mul(heart.mul(0.8).oneMinus().max(0)), max(cloud, quiet)).toVar()
   for (let i = 0; i < DROPS; i++) {
     const b = dropNodes.element(i)
     const h = b.y.sub(TABLE.y)
@@ -125,7 +132,7 @@ export const cast: N = Fn(([p]: N[]) => {
     dark.assign(max(dark, smoothstep(1.4, 0.8, o).mul(0.5).mul(on)))
     bright.addAssign(exp(o.div(0.4).pow(2).negate()).mul(1.1).mul(on))
   }
-  const light = vec3(0.98, 0.95, 0.90).mul(bright).add(vec3(1, 0.74, 0.40).mul(heart)).mul(sun)
+  const light = vec3(0.98, 0.95, 0.90).mul(bright).add(vec3(1, 0.88, 0.66).mul(heart)).mul(sun)
   return vec4(dark.mul(mix(sun, float(1), s)), light.mul(1.3))
 })
 

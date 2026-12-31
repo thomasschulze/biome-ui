@@ -40,17 +40,17 @@ class Tide {
 
 export const tides = {
   /** The stream is there. */
-  day: new Tide(3.2, 2.6),
+  day: new Tide(2.6, 2.0),
   /** Its weather. */
-  rain: new Tide(1.8, 1.3),
-  words: new Tide(1.5, 1.0),
+  rain: new Tide(1.5, 1.0),
+  words: new Tide(1.3, 0.8),
   /** The light of the lamp opens to its arc. */
-  arc: new Tide(1.5, 1.4),
-  warm: new Tide(1.7, 1.7),
+  arc: new Tide(1.3, 1.2),
+  warm: new Tide(1.4, 1.6),
   /** Leaving at the usual time, through the rain. */
-  late: new Tide(1.1, 0.8),
+  late: new Tide(0.9, 0.7),
   /** Leaving ten minutes earlier. */
-  early: new Tide(1.5, 1.0),
+  early: new Tide(1.2, 0.8),
   way: new Tide(2.3, 1.8),
   /** What the person says, on the table or on the wall. */
   speech: new Tide(0.9, 0.7),
@@ -191,8 +191,8 @@ export class Director {
       this.onTell('Um 14:30 losgehen heißt Regen auf dem Weg. Zehn Minuten früher bleibst du trocken.')
     }
     if (this.warned) this.sinceWarn += dt
-    late.want = this.warned && this.sinceWarn > 0.4 && this.sinceWarn < 2.5 ? 1 : 0
-    early.want = this.warned && this.sinceWarn > 2.35 ? 1 : 0
+    late.want = this.warned && this.sinceWarn > 0.6 && this.sinceWarn < 2.6 ? 1 : 0
+    early.want = this.warned && this.sinceWarn > 2.4 ? 1 : 0
     way.want = this.focus === 'way' && this.sinceWay > 0.25 ? 1 : 0
     if (this.focus === 'way') this.sinceWay += dt
     if (this.focus === 'way' && this.sinceWay > 9) this.home()
@@ -224,7 +224,7 @@ export class Director {
         const pitch = MathUtils.degToRad(view.pitch.value + gaze.y * view.fov.value * 0.5)
         spot.lerp(new Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)), 0.75)
       }
-      size = 0.098 + 0.010 * Math.sin(life * 0.9)
+      size = 0.115 + 0.010 * Math.sin(life * 0.9)
     } else if (this.focus === 'day') {
       // It lies on the table first, then it has become the stream.
       spot.set(0.12, 0.46, -1.52).sub(eye).normalize()
@@ -250,14 +250,14 @@ export class Director {
 }
 
 /** The film: the same acts, at fixed moments. */
-export const LENGTH = 16
+export const LENGTH = 17
 const script: [at: number, act: (d: Director) => void][] = [
-  [1.3, (d) => d.say(ASK)],
-  [6.5, (d) => d.lookAtLamp(true)],
-  [7.5, (d) => d.say(WARMER)],
-  [9.5, (d) => d.lookAtLamp(false)],
-  [13.0, (d) => d.gesture()],
-  [14.9, (d) => d.home()],
+  [1.0, (d) => d.say(ASK)],
+  [6.0, (d) => d.lookAtLamp(true)],
+  [6.7, (d) => d.say(WARMER)],
+  [8.7, (d) => d.lookAtLamp(false)],
+  [13.2, (d) => d.gesture()],
+  [15.0, (d) => d.home()],
 ]
 
 /** Computes the director at a moment of the film. Always the same for the same moment. */

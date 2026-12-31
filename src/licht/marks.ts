@@ -2,7 +2,7 @@
 import { onWay } from '../parts/way.ts'
 import { printed } from '../parts/print.ts'
 import { directionTo } from '../room/light.ts'
-import { TABLE } from '../room/places.ts'
+import { EYE, TABLE } from '../room/places.ts'
 import type { Place } from '../room/Room.tsx'
 import { now } from '../story/story.ts'
 import { noise2, T, type N } from '../tsl.ts'
@@ -11,7 +11,7 @@ import { alive, speechPlace, tides } from './director.ts'
 import { speech } from './speech.ts'
 import { cast, net } from './water.ts'
 
-const { Fn, If, vec2, vec3, vec4, float, mix, smoothstep, sin, dot, max, abs, exp, acos, normalize, step } = T
+const { Fn, If, vec2, vec3, vec4, float, mix, smoothstep, sin, dot, max, min, abs, exp, acos, normalize, step } = T
 
 const FONT = '600 SIZE "Hanken Grotesk"'
 const life = now.life
@@ -25,6 +25,9 @@ const watered: N = Fn(([p]: N[]) => {
   return l
 })
 
+/** Flat things on the far wall count as the wall, as the light on them does. */
+const onWall = (p: N): N => mix(p.xy, vec2(0, EYE.y).add(p.xy.sub(vec2(0, EYE.y)).mul(float(-3.9).div(min(p.z, -1)))), step(p.z, -3.78))
+
 /** Letters come out of moving water: torn at first, then calm. */
 const torn = (at: N, shown: N): N => {
   const loose = shown.oneMinus()
@@ -37,7 +40,7 @@ const inks = new WeakMap<Place, N>()
 const inked = (place: Place): N => {
   const known = inks.get(place)
   if (known) return known
-  const { p, n } = place
+  const { p } = place
   const flat = vec2(p.x, p.z.negate()).toVar()
   const words = tides.words.node as N
   const come = torn(flat, words).toVar()
@@ -48,8 +51,8 @@ const inked = (place: Place): N => {
   ink = ink.max(printed(flat, { text: '14:20 los\ntrocken', font: FONT, x: -0.12, y: 1.73, size: 0.036, stretch: 1.9, shown: early.node }, torn(flat, early.node)))
   const said = tides.speech.node as N
   ink = ink.max(speech(flat.add(torn(flat, said)), -0.2, 1.66, 0.044, 2.0).mul(said).mul(speechPlace.oneMinus())).mul(onTable(p))
-  const upright = p.xy.toVar()
-  const wall = smoothstep(-3.86, -3.88, p.z).mul(step(0.5, n.z.abs()))
+  const upright = onWall(p).toVar()
+  const wall = step(p.z, -3.78)
   ink = ink.max(speech(upright.add(torn(upright.mul(0.5), said).mul(2)), -1.12, 1.62, 0.115, 1).mul(said).mul(speechPlace).mul(wall))
   const made = ink.mul(1.25).min(0.97).toVar()
   inks.set(place, made)
@@ -62,7 +65,7 @@ export const glow = (place: Place): N => {
   const { p, n } = place
   const dir = directionTo(p).toVar()
   const side = abs(n)
-  const on = mix(mix(p.xy, p.zy, step(0.6, side.x)), p.xz, step(0.6, side.y)).toVar()
+  const on = mix(mix(onWall(p), p.zy, step(0.6, side.x)), p.xz, step(0.6, side.y)).toVar()
   // The living light: sun thrown back by water that is not there.
   const off = acos(dot(dir, normalize(alive.at)).clamp(-1, 1)).toVar()
   const wave = sin(on.x.mul(13).add(life.mul(0.8))).add(sin(on.y.mul(17).sub(life.mul(1.1)))).mul(0.10)

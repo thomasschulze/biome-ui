@@ -3,7 +3,7 @@
  * It gathers into the day, a clear stream above the table; the words are shadows in the sun.
  */
 import { Rain } from '../parts/Rain.tsx'
-import { Beam, Cloud, CLOUD, Dust } from '../licht/Air.tsx'
+import { Beam, Cloud, CLOUD, Dust, Noon } from '../licht/Air.tsx'
 import { Bow } from '../licht/Bow.tsx'
 import { DEPTH, HEIGHT, RAIN } from '../licht/day.ts'
 import { glow, shade } from '../licht/marks.ts'
@@ -13,7 +13,7 @@ import { Stream } from '../licht/Stream.tsx'
 import { useLight } from '../room/light.ts'
 import { Room } from '../room/Room.tsx'
 
-const cloudy: [number, number] = [0.125, 0.07]
+const cloudy: [number, number] = [0.125, 0.17]
 
 const Licht = ({ quality = 'high' }: { quality?: Quality }) => {
   const light = useLight('b')
@@ -22,8 +22,9 @@ const Licht = ({ quality = 'high' }: { quality?: Quality }) => {
     <>
       <Room look="b" shade={shade} glow={glow} />
       <Stream light={light} steps={march} />
-      <Rain x={RAIN} z={DEPTH} top={CLOUD} fall={CLOUD - HEIGHT - 0.045} wide={cloudy} count={110} strength={0.7} solid />
+      <Rain x={RAIN} z={DEPTH} top={CLOUD} fall={CLOUD - HEIGHT - 0.045} wide={cloudy} count={260} strength={0.8} solid />
       <Cloud />
+      <Noon />
       <Bow />
       {beam > 0 && <Beam steps={beam} />}
       {dust > 0 && <Dust count={dust} />}

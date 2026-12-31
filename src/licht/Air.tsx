@@ -1,15 +1,15 @@
 /** What the sun shows in the air: its beam, the dust in it, and the small cloud over the afternoon. */
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
-import { AdditiveBlending, BackSide, InstancedBufferAttribute, InstancedBufferGeometry, MeshBasicNodeMaterial, PlaneGeometry, SphereGeometry, type BufferAttribute, type Mesh } from 'three/webgpu'
+import { AdditiveBlending, BackSide, InstancedBufferAttribute, InstancedBufferGeometry, MeshBasicNodeMaterial, PlaneGeometry, SphereGeometry, Vector3, type BufferAttribute, type Mesh } from 'three/webgpu'
 import { EYE, TABLE } from '../room/places.ts'
 import { now } from '../story/story.ts'
 import { fbm2, hash21, noise2, T, type N } from '../tsl.ts'
-import { DEPTH, HEIGHT, inBeam, RAIN, SUN } from './day.ts'
+import { CAST, DEPTH, HEIGHT, inBeam, RAIN, SUN, xOf } from './day.ts'
 import { sunward } from './water.ts'
 import { tides } from './director.ts'
 
-const { Fn, If, Loop, vec2, vec3, float, mix, smoothstep, step, abs, length, normalize, sin, uv, attribute, positionLocal, positionWorld, cameraPosition, cameraViewMatrix, modelViewMatrix, cameraProjectionMatrix, screenCoordinate, vec4, instanceIndex } = T
+const { Fn, If, Loop, vec2, vec3, float, mix, smoothstep, step, abs, length, normalize, sin, uv, attribute, positionLocal, positionWorld, cameraPosition, cameraViewMatrix, modelViewMatrix, cameraProjectionMatrix, cross, exp, screenCoordinate, vec4, instanceIndex } = T
 
 const around = new SphereGeometry(0.3, 24, 16)
 
@@ -98,4 +98,50 @@ export const Cloud = () => {
     mesh.current.visible = tides.rain.value > 0.001
   })
   return <mesh ref={mesh} geometry={plane} material={m} position={[RAIN, CLOUD + 0.03, DEPTH]} renderOrder={6} />
+}
+
+/** Noon: the sun breaks through the water, down to the table. */
+export const Noon = () => {
+  const { shaft, m, star, ms } = useMemo(() => {
+    const on = smoothstep(0.6, 1, tides.day.node).mul(tides.rain.node.mul(0.15).oneMinus())
+    const water = new Vector3(xOf(12), HEIGHT, DEPTH)
+    const table = new Vector3(xOf(12) + CAST.x, TABLE.y, CAST.z)
+    const above = water.clone().addScaledVector(new Vector3().subVectors(water, table), 1.6)
+    const shaft = new PlaneGeometry(1, 1)
+    const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, side: 2 })
+    const k = uv().y
+    const [a, b] = [vec3(...above.toArray()), vec3(...table.toArray())]
+    const middle = mix(a, b, k)
+    const wide = mix(float(0.055), float(0.10), smoothstep(0.6, 1, k))
+    const side = normalize(cross(normalize(b.sub(a)), cameraPosition.sub(middle)))
+    m.positionNode = middle.add(side.mul(uv().x.sub(0.5).mul(2).mul(wide)))
+    const across = uv().x.sub(0.5).mul(2)
+    const under = smoothstep(0.605, 0.635, k)
+    // Parted into threads by the waves it came through; above the water it is only a breath.
+    const threads = noise2(vec2(across.mul(5).add(sin(now.life.mul(0.5)).mul(0.6)), now.life.mul(0.55))).mul(noise2(vec2(across.mul(11).sub(now.life.mul(0.3)), 7))).mul(2.6).add(0.25)
+    m.colorNode = vec3(1, 0.90, 0.70).mul(exp(across.mul(1.9).pow(2).negate())).mul(mix(smoothstep(0, 0.55, k).mul(0.10), threads.mul(0.50).mul(mix(float(1), float(0.45), smoothstep(0.62, 1, k))), under)).mul(smoothstep(1, 0.96, k)).mul(on)
+    const star = new PlaneGeometry(0.34, 0.34)
+    const ms = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending })
+    const q = uv().sub(0.5).mul(2)
+    const r = length(q)
+    const ray = (d: N) => exp(d.div(0.012).pow(2).negate()).mul(exp(r.mul(-5.5)))
+    const spin = sin(now.life.mul(0.4)).mul(0.05).add(0.35)
+    const flare = ray(q.x.mul(spin.cos()).add(q.y.mul(spin.sin()))).add(ray(q.y.mul(spin.cos()).sub(q.x.mul(spin.sin())))).mul(0.55)
+    ms.colorNode = vec3(1, 0.93, 0.78).mul(exp(r.div(0.075).pow(2).negate()).mul(2.6).add(exp(r.mul(-6)).mul(0.42)).add(flare)).mul(smoothstep(1, 0.5, r)).mul(on)
+    return { shaft, m, star, ms }
+  }, [])
+  const mesh = useRef<Mesh>(null)
+  const rays = useRef<Mesh>(null)
+  useFrame(({ camera }) => {
+    if (!mesh.current || !rays.current) return
+    mesh.current.quaternion.copy(camera.quaternion)
+    mesh.current.position.y = HEIGHT + 0.014 * Math.sin(xOf(12) * 4 + (now.life.value as number) * 0.7) + 0.012
+    mesh.current.visible = rays.current.visible = tides.day.value > 0.6
+  })
+  return (
+    <>
+      <mesh ref={rays} geometry={shaft} material={m} frustumCulled={false} renderOrder={5} />
+      <mesh ref={mesh} geometry={star} material={ms} position={[xOf(12), HEIGHT, DEPTH + 0.05]} renderOrder={6} />
+    </>
+  )
 }

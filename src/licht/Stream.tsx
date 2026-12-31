@@ -7,17 +7,17 @@ import { directionTo, type Light } from '../room/light.ts'
 import { TABLE } from '../room/places.ts'
 import { now } from '../story/story.ts'
 import { T, type N } from '../tsl.ts'
-import { DEPTH, HEIGHT, inBeam, RAIN, xOf } from './day.ts'
+import { DEPTH, HALF, HEIGHT, inBeam, RAIN, xOf } from './day.ts'
 import { tides } from './director.ts'
 import { sharpness } from './quality.ts'
-import { cast, distance, drops, storm, sunward } from './water.ts'
+import { cast, distance, DROPS, drops, storm, sunward } from './water.ts'
 
 const { Fn, If, Loop, Break, Discard, vec3, vec4, float, mix, step, smoothstep, dot, length, max, min, normalize, refract, reflect, exp, positionWorld, cameraPosition, cameraViewMatrix, cameraNear, cameraFar, viewZToPerspectiveDepth } = T
 
 /** Water has 1.33. A little less keeps more of the room recognisable in a stream this thin. */
 const DENSITY = 1.24
 
-const BOX = { x: 0, y: 0.67, z: -1.76, w: 1.52, h: 0.42, d: 0.62 }
+const BOX = { x: 0, y: 0.67, z: -1.76, w: 1.60, h: 0.42, d: 0.62 }
 
 const skin = (p: N): N => {
   const e = 0.0014
@@ -88,10 +88,10 @@ const waterOf = (light: Light, steps: number): MeshBasicNodeMaterial => {
     c.mulAssign(mix(vec3(1), vec3(0.40, 0.46, 0.54), s.mul(0.85)))
     const sunny = inBeam(p2, 0.05).toVar()
     const calm = s.mul(0.9).oneMinus()
-    // The sun through the water, and warm light held in the round of noon.
+    // The sun through the water. At noon it stands behind it.
     c.addAssign(vec3(1, 0.93, 0.80).mul(sunward(out).pow(90).mul(4)).mul(sunny).mul(calm))
-    const noon = p.x.sub(xOf(12)).div(0.05).pow(2).negate().exp()
-    c.addAssign(vec3(1, 0.62, 0.22).mul(noon).mul(thickness).mul(4.5).mul(smoothstep(0.7, 1, tides.day.node)))
+    const noon = p2.sub(vec3(xOf(12), HEIGHT, DEPTH)).length().div(0.034).pow(2).negate().exp()
+    c.addAssign(vec3(1, 0.86, 0.60).mul(noon).mul(1.5).mul(smoothstep(0.7, 1, tides.day.node)))
     const face = max(dot(n, v.negate()), 0)
     const mirror = float(0.02).add(face.oneMinus().pow(5).mul(0.98)).toVar()
     const back = reflect(v, n).toVar()
@@ -138,6 +138,13 @@ const move = (life: number): void => {
     }
   })
   leaving(drops[9] as Vector4, surface)
+  // Beads that run off the threads at both ends and are drawn back.
+  for (let i = 10; i < DROPS; i++) {
+    const side = i % 2 ? 1 : -1
+    const k = 0.5 + 0.5 * Math.sin(life * (0.55 + 0.13 * (i - 10)) + i * 1.9)
+    const x = side * (HALF - 0.05 + (i < 12 ? 0.02 : 0.055) + 0.05 * k)
+    ;(drops[i] as Vector4).set(x, surface(x) + 0.006 * Math.sin(life * 0.9 + i), DEPTH + 0.03 * Math.sin(x * 3.1 + 1 + life * 0.3), open > 0.93 ? (i < 12 ? 0.0095 : 0.006) * (open - 0.93) / 0.07 : -1)
+  }
 }
 
 /** The person: first into the rain, then ahead of it. */
