@@ -1,111 +1,114 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import type { Mesh } from 'three/webgpu'
+import { MAX_BODIES, writeBody } from '../look/field.ts'
+import type { Light } from '../look/palette.ts'
+import { createWater } from '../look/water.ts'
 import { advance, motion, snap, spring } from '../motion/spring.ts'
-import { radiiOf } from './body.ts'
 import type { Surface } from './context.ts'
-import { createClimate, createGround, createSurface, MARGIN, type Climate } from './materials.ts'
-import type { Light } from './palette.ts'
+import { currentAt } from './current.ts'
+import { Governor, pixelRatio, type Quality } from './quality.ts'
 
-/** One long pause, such as a hidden tab, must not show as a jump of the breath. */
-const longest = 0.1
+/** One long pause, such as a hidden tab, must not show as a jump. */
+const LONGEST_S = 0.1
 
-const SurfaceMesh = ({ surface, climate, still, order }: { surface: Surface; climate: Climate; still: boolean; order: number }) => {
-  const mesh = useRef<Mesh>(null)
-  const { body } = surface
-  const { material, uniforms: u } = useMemo(
-    () => createSurface(body.kind, body.grain, climate),
-    [body.kind, body.grain, climate],
-  )
-  useEffect(() => () => material.dispose(), [material])
+/** The moment that is shown when nothing may move. */
+const STILL_TIME = 21
 
-  useFrame(({ renderer, size }, delta) => {
-    const m = mesh.current
-    const anchor = surface.anchor()?.getBoundingClientRect()
-    const target = surface.target()
-    if (!m || !anchor || !target) return
-    const stage = renderer.domElement.getBoundingClientRect()
-    const { mood } = body
-    body.step(
-      { left: target.left - anchor.left, top: target.top - anchor.top, width: target.width, height: target.height },
-      mood.at && { x: mood.at.x - anchor.left, y: mood.at.y - anchor.top },
-      delta,
-      still,
-    )
-    const { left, top, right, bottom } = body
-    const width = Math.max(1, right.value - left.value)
-    const height = Math.max(1, bottom.value - top.value)
-    const x = left.value + width / 2
-    const y = top.value + height / 2
-    m.position.set(anchor.left - stage.left + x - size.width / 2, size.height / 2 - (anchor.top - stage.top + y), 0)
-    m.scale.set(width + MARGIN * 2, height + MARGIN * 2, 1)
-
-    u.quad.value.set(width + MARGIN * 2, height + MARGIN * 2)
-    u.half.value.set(width / 2, height / 2)
-    u.radii.value.set(...radiiOf(body.kind, width, height))
-    u.at.value.set(body.atX.value - x, body.atY.value - y)
-    u.attention.value = body.attention.value
-    u.press.value = body.press.value
-    u.ring.value = body.ring.value
-    u.selected.value = body.selected.value
-    u.open.value = body.open.value
-  })
-
-  return (
-    <mesh ref={mesh} material={material} renderOrder={order} frustumCulled={false}>
-      <planeGeometry args={[1, 1]} />
-    </mesh>
-  )
-}
+const levels: Record<Quality, number> = { high: 2, medium: 1, low: 0 }
 
 export interface SceneProps {
   surfaces: readonly Surface[]
   light: Light
   still: boolean
+  quality: Quality | 'auto'
   onPainted: () => void
   onWake: (wake: () => void) => void
+  onQuality: (quality: Quality) => void
 }
 
-export const Scene = ({ surfaces, light, still, onPainted, onWake }: SceneProps) => {
-  const climate = useMemo(() => createClimate(), [])
-  const ground = useMemo(() => createGround(climate), [climate])
+export const Scene = ({ surfaces, light, still, quality, onPainted, onWake, onQuality }: SceneProps) => {
+  const water = useMemo(() => createWater(), [])
   const size = useThree((s) => s.size)
   const invalidate = useThree((s) => s.invalidate)
+  const setDpr = useThree((s) => s.setDpr)
   const dusk = useRef(spring(light === 'dusk' ? 1 : 0))
+  const dive = useRef(spring(0))
+  const time = useRef(STILL_TIME)
   const frames = useRef(0)
+  const governor = useRef(new Governor())
 
   useEffect(() => onWake(() => invalidate()), [onWake, invalidate])
-  useEffect(() => invalidate(), [invalidate, light, still, surfaces, size])
-  useEffect(
-    () => () => {
-      ground.material.dispose()
-      climate.tissue.dispose()
-    },
-    [ground, climate],
-  )
+  useEffect(() => invalidate(), [invalidate, light, still, surfaces, size, quality])
+  useEffect(() => () => water.dispose(), [water])
 
-  useFrame((_, delta) => {
-    const target = light === 'dusk' ? 1 : 0
-    if (still) snap(dusk.current, target)
-    else {
-      advance(dusk.current, target, motion.withdraw, delta)
-      climate.time.value += Math.min(delta, longest)
+  useEffect(() => {
+    const level = quality === 'auto' ? governor.current.quality : quality
+    setDpr(pixelRatio(level, devicePixelRatio))
+    onQuality(level)
+  }, [quality, setDpr, onQuality])
+
+  useFrame(({ renderer }, delta) => {
+    if (quality === 'auto' && !still && governor.current.note(delta * 1000)) {
+      setDpr(pixelRatio(governor.current.quality, devicePixelRatio))
+      onQuality(governor.current.quality)
     }
-    climate.dusk.value = Math.min(1, Math.max(0, dusk.current.value))
-    ground.size.value.set(size.width, size.height)
+    const { uniforms: u, field } = water
+    const dt = Math.min(delta, LONGEST_S)
+    const sunset = light === 'dusk' ? 1 : 0
+    if (still) {
+      snap(dusk.current, sunset)
+      time.current = STILL_TIME
+    } else {
+      advance(dusk.current, sunset, motion.light, dt)
+      time.current += dt
+      u.flow.value += dt * (6 + 3 * currentAt(time.current, 0))
+    }
+    const now = time.current
+    const stage = renderer.domElement.getBoundingClientRect()
+
+    let count = 0
+    let deepest = 0
+    for (const { body, anchor, target } of surfaces) {
+      const a = anchor()?.getBoundingClientRect()
+      if (!a || count === MAX_BODIES) continue
+      body.age(dt, still)
+      const to = target()
+      if (!to) continue
+      const x = a.left - stage.left
+      const y = a.top - stage.top
+      const { at, open } = body.mood
+      body.step(
+        { left: to.left - a.left, top: to.top - a.top, width: to.width, height: to.height },
+        at && { x: at.x - a.left, y: at.y - a.top },
+        dt,
+        still,
+        still ? 0 : currentAt(now, x + to.left - a.left) * 5,
+      )
+      writeBody(field, count++, body, x, y)
+      if (open) {
+        deepest = 1
+        u.focus.value.set(x + (body.left.value + body.right.value) / 2, y + (body.top.value + body.bottom.value) / 2)
+      }
+    }
+    field.count.value = count
+    if (still) snap(dive.current, deepest)
+    else advance(dive.current, deepest, motion.camera, dt)
+
+    u.time.value = now
+    u.dusk.value = Math.min(1, Math.max(0, dusk.current.value))
+    u.dive.value = dive.current.value
+    u.camera.value.set(Math.sin(now * 0.17) * 16, Math.sin(now * 0.12 + 1) * 10)
+    u.size.value.set(size.width, size.height)
+    u.quality.value = levels[quality === 'auto' ? governor.current.quality : quality]
+
     // The second frame proves that the first one was drawn.
-    if (frames.current < 2 && ++frames.current === 2) onPainted()
+    if (count > 0 && frames.current < 2 && ++frames.current === 2) onPainted()
     else if (frames.current < 2) invalidate()
   })
 
   return (
-    <>
-      <mesh material={ground.material} scale={[size.width, size.height, 1]} renderOrder={0} frustumCulled={false}>
-        <planeGeometry args={[1, 1]} />
-      </mesh>
-      {surfaces.map((s, i) => (
-        <SurfaceMesh key={s.id} surface={s} climate={climate} still={still} order={i + 1} />
-      ))}
-    </>
+    <mesh material={water.material} scale={[size.width, size.height, 1]} frustumCulled={false}>
+      <planeGeometry args={[1, 1]} />
+    </mesh>
   )
 }

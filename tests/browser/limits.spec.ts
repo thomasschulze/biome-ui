@@ -35,8 +35,8 @@ test('without WebGPU and WebGL the surfaces are drawn in CSS and everything stil
   await expect(page.getByRole('radio', { name: 'A glass' })).toBeFocused()
   await page.waitForTimeout(1500)
   await expect(page.locator('.biome-stage')).toHaveAttribute('data-surfaces', 'css')
-  await expect(seed).toHaveCSS('background-color', 'rgb(125, 79, 46)')
-  await expect(page.locator('.biome-seed__leaf')).toHaveCSS('background-color', 'rgb(203, 216, 168)')
+  await expect(seed).toHaveCSS('background-color', 'rgb(232, 179, 108)')
+  await expect(page.locator('.biome-seed__content')).toHaveCSS('background-color', 'rgb(232, 242, 234)')
 })
 
 test('when the graphics context is lost, CSS takes over', async ({ page }) => {

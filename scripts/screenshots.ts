@@ -13,11 +13,11 @@ const shoot = async (light: string, renderer: string) => {
   const page = await browser.newPage({ viewport: { width: 1180, height: 760 } })
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log(light, renderer, m.text().slice(0, 600)))
   page.on('pageerror', (e) => console.log(light, renderer, e.message))
-  await page.goto(`${address}/?light=${light}&renderer=${renderer}&timing`)
+  await page.goto(`${address}/?light=${light}&renderer=${renderer}&quality=high`)
   await page.locator('[data-surfaces=canvas]').waitFor({ timeout: 25_000 })
-  const seed = page.locator('.biome-seed__husk')
+  const seed = page.locator('.biome-seed__core')
   const shot = async (state: string) => {
-    await page.waitForTimeout(1600)
+    await page.waitForTimeout(state === 'open' ? 3500 : 1800)
     await page.screenshot({ path: `${folder}/${light}-${state}-${renderer}.png` })
   }
   await shot('closed')
@@ -25,10 +25,9 @@ const shoot = async (light: string, renderer: string) => {
   await shot('focused')
   await page.keyboard.press('Enter')
   await shot('open')
-  console.log(light, renderer, await page.locator('.timing').textContent())
   await page.close()
 }
 
 // Two at a time, as software rendering takes all the cores it gets.
-for (const renderer of ['webgpu', 'webgl']) await Promise.all(['daylight', 'dusk'].map((light) => shoot(light, renderer)))
+for (const renderer of (process.env.RENDERER ?? 'webgpu,webgl').split(',')) await Promise.all(['daylight', 'dusk'].map((light) => shoot(light, renderer)))
 await browser.close()

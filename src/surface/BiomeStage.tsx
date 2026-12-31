@@ -3,7 +3,8 @@ import { Component, useCallback, useEffect, useMemo, useRef, useState, type Reac
 import { LinearSRGBColorSpace, NoToneMapping } from 'three/webgpu'
 import { useMedia } from '../useMedia.ts'
 import { StageContext, type Backend, type Stage, type Surface } from './context.ts'
-import type { Light } from './palette.ts'
+import type { Light } from '../look/palette.ts'
+import type { Quality } from './quality.ts'
 import { Scene } from './Scene.tsx'
 
 /** If the canvas fails, the page goes on with the surfaces drawn in CSS. */
@@ -23,6 +24,8 @@ export interface BiomeStageProps {
   light?: Light
   /** Uses WebGL2 also where the browser has WebGPU. */
   forceWebGL?: boolean
+  /** `auto` starts high and steps down when frames get slow. */
+  quality?: Quality | 'auto'
   children: ReactNode
 }
 
@@ -30,10 +33,11 @@ export interface BiomeStageProps {
  * The place components live in. HTML holds the text, the controls and the
  * layout; one canvas behind it draws the surfaces of all of them.
  */
-export const BiomeStage = ({ light = 'daylight', forceWebGL = false, children }: BiomeStageProps) => {
+export const BiomeStage = ({ light = 'daylight', forceWebGL = false, quality = 'auto', children }: BiomeStageProps) => {
   const [surfaces, setSurfaces] = useState<readonly Surface[]>([])
   const [painted, setPainted] = useState(false)
   const [backend, setBackend] = useState<Backend>('none')
+  const [level, setLevel] = useState<Quality>('high')
   const still = useMedia('(prefers-reduced-motion: reduce)')
   const plain = useMedia('(forced-colors: active)')
   const root = useRef<HTMLDivElement>(null)
@@ -63,7 +67,7 @@ export const BiomeStage = ({ light = 'daylight', forceWebGL = false, children }:
     return () => watch.disconnect()
   }, [still, surfaces, wake])
 
-  const stage = useMemo<Stage>(() => ({ add, wake, backend, still }), [add, wake, backend, still])
+  const stage = useMemo<Stage>(() => ({ add, wake, backend, quality: level, still }), [add, wake, backend, level, still])
   const drawn = painted && !plain
 
   return (
@@ -75,7 +79,6 @@ export const BiomeStage = ({ light = 'daylight', forceWebGL = false, children }:
               <Canvas
                 orthographic
                 camera={{ position: [0, 0, 100], zoom: 1, near: 1, far: 200 }}
-                dpr={[1, 1.5]}
                 frameloop={still ? 'demand' : 'always'}
                 resize={{ scroll: false, debounce: 0 }}
                 renderer={{
@@ -94,12 +97,12 @@ export const BiomeStage = ({ light = 'daylight', forceWebGL = false, children }:
                   }
                 }}
               >
-                <Scene surfaces={surfaces} light={light} still={still} onPainted={onPainted} onWake={onWake} />
+                <Scene surfaces={surfaces} light={light} still={still} quality={quality} onPainted={onPainted} onWake={onWake} onQuality={setLevel} />
               </Canvas>
             </Shelter>
           </div>
         )}
-        {children}
+        <div className="biome-stage__content">{children}</div>
       </div>
     </StageContext>
   )

@@ -24,7 +24,7 @@ export const Membrane = ({ label, onSelect, onDismiss, onIntent, selected = fals
   const { add, wake } = useStage()
   const root = useRef<HTMLDivElement>(null)
   const control = useRef<HTMLButtonElement>(null)
-  const [body] = useState(() => new Body('leaf', grainOf(label)))
+  const [body] = useState(() => new Body('cell', grainOf(label)))
 
   useEffect(
     () => add({ id, body, anchor: () => root.current, target: () => root.current?.getBoundingClientRect() ?? null }),

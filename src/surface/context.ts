@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react'
 import type { Body, Rect } from './body.ts'
+import type { Quality } from './quality.ts'
 
 /** A surface to draw: its living state and the HTML it belongs to. */
 export interface Surface {
@@ -18,6 +19,7 @@ export interface Stage {
   /** Asks for a new picture. Needed only while the picture stands still, for `prefers-reduced-motion`. */
   wake: () => void
   backend: Backend
+  quality: Quality
   still: boolean
 }
 

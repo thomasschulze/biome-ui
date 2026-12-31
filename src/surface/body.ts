@@ -1,4 +1,4 @@
-import { advance, motion, snap, spring, type Spring } from '../motion/spring.ts'
+import { advance, motion, snap, spring, type Spring, type SpringConfig } from '../motion/spring.ts'
 import type { Point } from '../intents/intents.ts'
 
 export interface Rect {
@@ -8,32 +8,35 @@ export interface Rect {
   height: number
 }
 
-export type SurfaceKind = 'leaf' | 'husk'
+/** `cell` holds content, `core` is the dense body of a closed seed, `bud` is what divides from it. */
+export type BodyKind = 'cell' | 'core' | 'bud'
 
-/** top left, top right, bottom right, bottom left, in pixels */
-export type Radii = readonly [number, number, number, number]
-
-const cap = (v: number, max: number) => Math.min(v, max)
-
-/**
- * A leaf is pointed where it grows from (top left) and at its tip (bottom
- * right), and round at the two other corners. A husk is round all over, but
- * not evenly.
- */
-export const radiiOf = (kind: SurfaceKind, width: number, height: number): Radii => {
-  const m = Math.max(0, Math.min(width, height) / 2)
-  return kind === 'leaf'
-    ? [cap(m * 0.3, 22), cap(m, 128), cap(m * 0.2, 13), cap(m, 112)]
-    : [m * 0.94, m, m * 0.8, m]
+/** Which way a seed is going, and for how many seconds. */
+export interface Course {
+  open: boolean
+  since: number
 }
 
-/** Where the leaf of a closed seed waits: hidden behind the husk, or peeking out below it. */
-export const sproutOf = (husk: Rect, peeking: boolean): Rect =>
-  peeking
-    ? { left: husk.left + husk.width * 0.62, top: husk.top + husk.height - 22, width: 74, height: 62 }
-    : { left: husk.left + husk.width * 0.62, top: husk.top + husk.height * 0.4, width: 12, height: 10 }
+/** The first stage of opening and of closing: the bud hangs at the core by a neck. */
+const BUDDING_S = 0.26
+const RETURNING_S = 0.2
 
-/** What the components say about a surface. They write it, the canvas reads it every frame. */
+/**
+ * Where the bud of a seed is heading. Only targets change here and the springs
+ * keep their speed, so it can be turned round at any moment.
+ */
+export const budTarget = ({ open, since }: Course, attentive: boolean, core: Rect, content: Rect | null): Rect => {
+  const x = core.left + Math.min(core.width * 0.5, 120)
+  const low = core.top + core.height
+  const hanging: Rect = { left: x - 56, top: low - 26, width: 112, height: 84 }
+  if (open) return since < BUDDING_S || !content ? hanging : content
+  if (since < RETURNING_S) return hanging
+  // Attention lets it bulge a little below the core, as something about to start.
+  const inner = attentive ? { w: 66, h: 48, sink: 15 } : { w: 60, h: 24, sink: -16 }
+  return { left: x - inner.w / 2, top: low + inner.sink - inner.h, width: inner.w, height: inner.h }
+}
+
+/** What the components say about a body. They write it, the canvas reads it every frame. */
 export interface Mood {
   attentive: boolean
   /** Where attention is, in viewport pixels. */
@@ -46,8 +49,8 @@ export interface Mood {
 }
 
 /**
- * The living state of one surface. Its four edges move on their own springs,
- * so it unfolds from its base to its tip instead of being scaled.
+ * The living state of one body, without any idea of how it looks. Its four
+ * edges move on their own springs, so it flows into place instead of being scaled.
  */
 export class Body {
   readonly mood: Mood = { attentive: false, at: null, pressed: false, selected: false, ringed: false, open: false }
@@ -62,41 +65,61 @@ export class Body {
   readonly press = spring(0)
   readonly ring = spring(0)
   readonly selected = spring(0)
-  readonly open = spring(0)
+  /** 0 is clear water, 1 is dense wax. */
+  readonly wax: Spring
+  /** Sideways push of the current, in pixels. */
+  readonly drift = spring(0)
+  /** Seconds since `mood.open` last changed. */
+  since = Infinity
 
   private born = false
+  private wasOpen = false
 
   constructor(
-    readonly kind: SurfaceKind,
-    /** Makes each surface a little different, as no two leaves are the same. */
+    readonly kind: BodyKind,
+    /** Makes each body a little different, as no two cells are the same. */
     readonly grain: number,
-  ) {}
+  ) {
+    this.wax = spring(kind === 'cell' ? 0 : 1)
+  }
 
-  /** A short give, for a select that has no finger resting on the surface. */
+  get course(): Course {
+    return { open: this.mood.open, since: this.since }
+  }
+
+  /** A short give, for a select that has no finger resting on the body. */
   nudge(): void {
     this.press.velocity += 14
   }
 
+  /** Counts the time since it was opened or closed. Call it before asking for a target. */
+  age(dt: number, still: boolean): void {
+    if (this.mood.open !== this.wasOpen) {
+      this.wasOpen = this.mood.open
+      this.since = 0
+    } else this.since += dt
+    if (still) this.since = Infinity
+  }
+
   /**
-   * @param target where the surface should be, relative to its anchor
+   * @param target where the body should be, relative to its anchor
    * @param at where attention is, relative to the anchor
+   * @param current sideways push of the water at this place, in pixels
    */
-  step(target: Rect, at: Point | null, dt: number, still: boolean): void {
+  step(target: Rect, at: Point | null, dt: number, still: boolean, current = 0): void {
     const first = !this.born
     this.born = true
-    const go = (s: Spring, to: number, how: (typeof motion)[keyof typeof motion]) =>
-      still ? snap(s, to) : advance(s, to, how, dt)
+    const go = (s: Spring, to: number, how: SpringConfig) => (still ? snap(s, to) : advance(s, to, how, dt))
     const edge = (s: Spring, to: number, haste: number) => {
-      if (first || still) return snap(s, to)
-      // Folding back is calmer than growing and must not undershoot.
-      const growing = this.mood.open || this.kind === 'husk'
-      const base = growing ? motion.growth : motion.withdraw
-      advance(s, to, { frequency: base.frequency * haste, damping: base.damping }, dt)
+      if (first) return snap(s, to)
+      const base = this.kind === 'bud' && !this.mood.open ? motion.withdraw : motion.growth
+      go(s, to, { frequency: base.frequency * haste, damping: base.damping })
     }
-    edge(this.left, target.left, 1.25)
-    edge(this.top, target.top, 1.25)
-    edge(this.right, target.left + target.width, 0.85)
-    edge(this.bottom, target.top + target.height, 1)
+    // Upper and near edges lead, the far ones follow: it pours out.
+    edge(this.left, target.left, 1)
+    edge(this.top, target.top, 1.2)
+    edge(this.right, target.left + target.width, 0.86)
+    edge(this.bottom, target.top + target.height, 1.06)
 
     const { mood } = this
     if (at) {
@@ -109,7 +132,8 @@ export class Body {
     go(this.attention, mood.attentive ? 1 : 0, motion.attention)
     go(this.press, mood.pressed ? 1 : 0, motion.touch)
     go(this.ring, mood.ringed ? 1 : 0, motion.withdraw)
-    go(this.selected, mood.selected ? 1 : 0, motion.attention)
-    go(this.open, mood.open ? 1 : mood.attentive ? 0.55 : 0, motion.growth)
+    go(this.selected, mood.selected ? 1 : 0, motion.light)
+    go(this.wax, this.kind === 'core' || (this.kind === 'bud' && !mood.open) ? 1 : 0, mood.open ? motion.light : motion.withdraw)
+    go(this.drift, current, motion.current)
   }
 }

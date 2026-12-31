@@ -4,7 +4,7 @@ import { summarise, type FrameStats } from './frameStats.ts'
 
 /** Time between the frames the browser really showed, over the last second. */
 export const FrameTime = () => {
-  const { backend } = useStage()
+  const { backend, quality } = useStage()
   const [stats, setStats] = useState<FrameStats | null>(null)
 
   useEffect(() => {
@@ -26,7 +26,7 @@ export const FrameTime = () => {
 
   return (
     <p className="timing">
-      {backend}
+      {backend}, {quality} quality
       {stats && `, ${stats.fps.toFixed(0)} fps, ${stats.median.toFixed(1)} ms median, ${stats.p95.toFixed(1)} ms p95`}
     </p>
   )

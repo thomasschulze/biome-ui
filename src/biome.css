@@ -1,25 +1,37 @@
 .biome-stage {
-  --biome-ink: #1c2913;
-  --biome-ink-soft: #38472a;
-  --biome-husk-ink: #fff8ea;
-  --biome-ring: #2f4a1c;
-  --biome-leaf: #cbd8a8;
-  --biome-husk: #7d4f2e;
-  --biome-ground: #ebecd8;
+  --biome-ink: #0f2b2b;
+  --biome-ink-soft: #28494a;
+  --biome-wax-ink: #321a06;
+  --biome-ring: #0d3d3f;
+  --biome-ground: #dbe9e1;
+  --biome-cell: #e8f2ea;
+  --biome-wax: #e8b36c;
+  --biome-wax-light: #fbe3b2;
+  --biome-wax-deep: #c07a37;
+  --biome-drop: #ffffffa6;
+  --biome-drop-shade: #2f61645c;
+  --biome-drop-line: #3d6f70;
 
   position: relative;
   isolation: isolate;
+  overflow: clip;
   color: var(--biome-ink);
   background: var(--biome-ground);
 }
 
 .biome-stage[data-light='dusk'] {
-  --biome-ink: #f5eeda;
-  --biome-ink-soft: #e9e6cc;
-  --biome-ring: #f0d9a4;
-  --biome-leaf: #2d4731;
-  --biome-husk: #71472c;
-  --biome-ground: #28302c;
+  --biome-ink: #f8efdc;
+  --biome-ink-soft: #e4dcc6;
+  --biome-wax-ink: #241103;
+  --biome-ring: #f6dfae;
+  --biome-ground: #16292d;
+  --biome-cell: #193a3f;
+  --biome-wax: #d99a50;
+  --biome-wax-light: #f3c47c;
+  --biome-wax-deep: #9a571f;
+  --biome-drop: #ffffff14;
+  --biome-drop-shade: #02090ca6;
+  --biome-drop-line: #8fa9a2;
 
   color-scheme: dark;
 }
@@ -36,6 +48,16 @@
   visibility: hidden;
 }
 
+/* The camera moves in on an open seed. The surfaces follow, as they are measured from the HTML. */
+.biome-stage__content {
+  transition: scale 900ms cubic-bezier(0.35, 0, 0.15, 1);
+}
+
+.biome-stage__content:has(.biome-seed[data-phase='open']) {
+  scale: 1.03;
+  transition-duration: 1500ms;
+}
+
 /* Membrane */
 
 .biome-membrane {
@@ -44,7 +66,7 @@
 
 .biome-membrane__content {
   position: relative;
-  padding: 2.4rem 3.4rem 2.6rem 2.6rem;
+  padding: 2.4rem 5rem 2.5rem 3rem;
   /* A click on plain text reaches the toggle below it. */
   pointer-events: none;
 }
@@ -58,85 +80,172 @@
   inset: 0;
   padding: 0;
   border: 0;
-  border-radius: 1.6rem 5rem 1.4rem 4.5rem;
+  border-radius: 5.5rem;
   background: none;
   cursor: pointer;
 }
 
 /* Seed */
 
-.biome-seed__husk {
+.biome-seed__core {
   position: relative;
   z-index: 1;
   min-width: 14rem;
-  min-height: 4.4rem;
-  padding: 0.9rem 2.4rem 1.5rem;
+  min-height: 4.6rem;
+  padding: 1rem 2.6rem 1.1rem;
   border: 0;
-  border-radius: 2.2rem;
+  border-radius: 2.4rem;
   background: none;
-  color: var(--biome-husk-ink);
+  color: var(--biome-wax-ink);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
 
-.biome-seed__leaf {
+.biome-seed__content {
   width: fit-content;
   max-width: 100%;
-  margin: -0.9rem 0 0 1.4rem;
-  padding: 2.8rem 3.2rem 2.4rem 2.6rem;
+  margin-top: 1.6rem;
+  padding: 2.8rem 3.6rem 2.7rem 3.2rem;
   box-sizing: border-box;
   outline: none;
 }
 
-.biome-seed__leaf[hidden] {
+.biome-seed__content[hidden] {
   display: none;
 }
 
-.biome-seed__leaf > * {
-  transition: opacity 120ms ease-in;
-}
+/*
+ * The content surfaces while the drop comes to rest. It can be used from the
+ * first moment, and as these are transitions it turns round wherever it is.
+ */
+.biome-seed__content > * {
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    opacity 420ms 470ms ease-out,
+    translate 800ms 430ms cubic-bezier(0.2, 0.8, 0.2, 1);
 
-.biome-seed[data-phase='open'] .biome-seed__leaf > * {
-  animation: biome-emerge 460ms 200ms cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
-}
-
-.biome-seed[data-phase='folding'] .biome-seed__leaf > * {
-  opacity: 0;
-}
-
-@keyframes biome-emerge {
-  from {
+  @starting-style {
     opacity: 0;
-    translate: 0 0.5rem;
+    translate: 0 0.9rem;
   }
+}
+
+.biome-seed[data-phase='folding'] .biome-seed__content > * {
+  opacity: 0;
+  transition: opacity 110ms ease-in;
+}
+
+/* Controls: small drops that fill with wax. They stay native inputs and buttons. */
+
+.biome-drop {
+  position: relative;
+  flex: none;
+  width: 1.6rem;
+  height: 1.6rem;
+  margin: 0;
+  appearance: none;
+  border: 1.5px solid var(--biome-drop-line);
+  border-radius: 50% 48% 52% 47%;
+  background: radial-gradient(circle at 68% 74%, #fff9 0 8%, #fff0 46%), var(--biome-drop);
+  box-shadow:
+    inset 0.16rem 0.2rem 0.32rem var(--biome-drop-shade),
+    0 0.16rem 0.3rem -0.1rem var(--biome-drop-shade);
+  cursor: pointer;
+}
+
+.biome-drop::before {
+  content: '';
+  position: absolute;
+  inset: 0.17rem;
+  border-radius: 52% 48% 47% 53%;
+  background: radial-gradient(circle at 34% 28%, var(--biome-wax-light), var(--biome-wax) 46%, var(--biome-wax-deep));
+  scale: 0;
+  /* A drop falls in, overshoots a little and settles. */
+  transition: scale 520ms linear(0, 0.32 12%, 0.86 28%, 1.09 42%, 1.06 52%, 0.98 70%, 1);
+}
+
+.biome-drop:checked::before {
+  scale: 1;
+}
+
+.biome-action {
+  min-height: 2.9rem;
+  padding: 0.45rem 1.5rem 0.5rem;
+  border: 1.5px solid var(--biome-drop-line);
+  border-radius: 1.5rem 1.4rem 1.55rem 1.35rem;
+  background: radial-gradient(120% 90% at 72% 108%, #fff8, #fff0 60%), var(--biome-drop);
+  box-shadow:
+    inset 0 0.18rem 0.4rem -0.1rem var(--biome-drop-shade),
+    0 0.3rem 0.5rem -0.25rem var(--biome-drop-shade);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    border-radius 700ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    scale 500ms linear(0, 0.4 16%, 1.12 40%, 0.97 66%, 1);
+}
+
+.biome-action--wax {
+  border-color: transparent;
+  background:
+    radial-gradient(90% 60% at 32% 8%, var(--biome-wax-light), #fff0 72%),
+    linear-gradient(var(--biome-wax), color-mix(in srgb, var(--biome-wax) 78%, var(--biome-wax-deep)));
+  box-shadow:
+    inset 0 -0.2rem 0.45rem -0.1rem var(--biome-wax-deep),
+    0 0.35rem 0.6rem -0.25rem var(--biome-drop-shade);
+  color: var(--biome-wax-ink);
+  font-weight: 600;
+}
+
+.biome-stage[data-light='dusk'] :is(.biome-drop, .biome-action:not(.biome-action--wax)) {
+  background-image: radial-gradient(120% 90% at 72% 108%, #ffffff24, #fff0 60%);
+}
+
+.biome-action:hover {
+  border-radius: 1.3rem 1.6rem 1.3rem 1.65rem;
+  scale: 1.03;
+}
+
+.biome-action:active {
+  scale: 0.97;
+}
+
+:is(.biome-drop, .biome-action):focus-visible {
+  outline: 3px solid var(--biome-ring);
+  outline-offset: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .biome-seed .biome-seed__leaf > * {
-    animation: none !important;
-    transition: none;
+  .biome-stage *,
+  .biome-stage *::before {
+    transition: none !important;
   }
 }
 
-/* The canvas draws the focus ring along the outline of the surface. */
-.biome-stage[data-surfaces='canvas'] :is(.biome-membrane__control, .biome-seed__husk):focus-visible {
+/* The canvas draws the focus ring along the outline of the body. */
+.biome-stage[data-surfaces='canvas'] :is(.biome-membrane__control, .biome-seed__core):focus-visible {
   outline: none;
 }
 
 /* Without a canvas CSS draws a plainer version of everything. */
 .biome-stage[data-surfaces='css'] {
   .biome-membrane,
-  .biome-seed__leaf {
-    border-radius: 1.6rem 5rem 1.4rem 4.5rem;
-    background: var(--biome-leaf);
+  .biome-seed__content {
+    border-radius: 5.5rem;
+    background: var(--biome-cell);
   }
 
-  .biome-seed__husk {
-    background: var(--biome-husk);
+  .biome-membrane:has([aria-pressed='true']) {
+    box-shadow: inset -0.7rem 0 0 -0.1rem var(--biome-wax);
   }
 
-  :is(.biome-membrane__control, .biome-seed__husk):focus-visible {
+  .biome-seed__core {
+    background: var(--biome-wax);
+  }
+
+  :is(.biome-membrane__control, .biome-seed__core):focus-visible {
     outline: 3px solid var(--biome-ring);
     outline-offset: 4px;
   }
@@ -144,8 +253,16 @@
 
 @media (forced-colors: active) {
   .biome-membrane,
-  .biome-seed__leaf,
-  .biome-seed__husk {
+  .biome-seed__content,
+  .biome-seed__core {
     border: 1px solid;
+  }
+
+  .biome-drop {
+    appearance: auto;
+  }
+
+  .biome-drop::before {
+    content: none;
   }
 }

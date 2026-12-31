@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { Intent } from '../intents/intents.ts'
-import { Body, sproutOf } from '../surface/body.ts'
+import { Body, budTarget } from '../surface/body.ts'
 import { useStage } from '../surface/context.ts'
 import { grainOf } from './grain.ts'
 import { useAttention } from './useAttention.ts'
@@ -14,8 +14,8 @@ export interface SeedProps {
   className?: string
 }
 
-/** How long the leaf takes to slip back behind the husk. Its content has faded before. */
-const FOLDING_MS = 420
+/** How long the drop takes to flow back into the core. Its content has faded before. */
+const FOLDING_MS = 460
 
 const firstControl = (panel: HTMLElement): HTMLElement | null =>
   panel.querySelector<HTMLElement>('input:checked:not(:disabled)') ??
@@ -23,7 +23,7 @@ const firstControl = (panel: HTMLElement): HTMLElement | null =>
     'input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled), a[href]',
   )
 
-/** A button that germinates and unfolds into a small task, and folds back. */
+/** A button that divides like a cell and unfolds into a small task, and folds back. */
 export const Seed = ({ label, children, onOpenChange, onIntent, className = '' }: SeedProps) => {
   const id = useId()
   const { add, wake, still } = useStage()
@@ -31,29 +31,31 @@ export const Seed = ({ label, children, onOpenChange, onIntent, className = '' }
   const control = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const [phase, setPhase] = useState<'closed' | 'open' | 'folding'>('closed')
-  const [husk] = useState(() => new Body('husk', grainOf(label)))
-  const [leaf] = useState(() => new Body('leaf', grainOf(label) + 1))
+  const [core] = useState(() => new Body('core', grainOf(label)))
+  const [bud] = useState(() => new Body('bud', grainOf(label) + 1))
   const open = phase === 'open'
 
   useEffect(() => {
-    const huskRect = () => control.current?.getBoundingClientRect() ?? null
+    const coreRect = () => control.current?.getBoundingClientRect() ?? null
     const anchor = () => root.current
-    const removeLeaf = add({
-      id: `${id}leaf`,
-      body: leaf,
+    const removeCore = add({ id: `${id}core`, body: core, anchor, target: coreRect })
+    const removeBud = add({
+      id: `${id}bud`,
+      body: bud,
       anchor,
       target: () => {
-        const h = huskRect()
-        if (leaf.mood.open && panel.current) return panel.current.getBoundingClientRect()
-        return h && sproutOf(h, husk.mood.attentive)
+        const c = coreRect()
+        // While both are one drop, the focus ring runs round both.
+        bud.mood.ringed = core.mood.ringed && !bud.mood.open
+        const content = bud.mood.open ? panel.current?.getBoundingClientRect() : null
+        return c && budTarget(bud.course, core.mood.attentive, c, content ?? null)
       },
     })
-    const removeHusk = add({ id: `${id}husk`, body: husk, anchor, target: huskRect })
     return () => {
-      removeLeaf()
-      removeHusk()
+      removeBud()
+      removeCore()
     }
-  }, [add, id, husk, leaf])
+  }, [add, id, core, bud])
 
   const turn = useCallback(
     (next: boolean) => {
@@ -66,24 +68,24 @@ export const Seed = ({ label, children, onOpenChange, onIntent, className = '' }
   const fold = useCallback(() => turn(false), [turn])
 
   useEffect(() => {
-    husk.mood.open = leaf.mood.open = open
+    bud.mood.open = open
     if (open && panel.current) (firstControl(panel.current) ?? panel.current).focus()
     wake()
     if (phase !== 'folding') return
     const timer = setTimeout(() => setPhase('closed'), still ? 0 : FOLDING_MS)
     return () => clearTimeout(timer)
-  }, [phase, open, husk, leaf, wake, still])
+  }, [phase, open, bud, wake, still])
 
   useAttention({
     root,
     control,
-    body: husk,
+    body: core,
     onIntent: (intent) => {
       onIntent?.(intent)
       if (intent.type === 'focus') {
-        // The open leaf feels the same attention as its husk.
-        leaf.mood.attentive = open && intent.active
-        if (intent.at) leaf.mood.at = intent.at
+        // The open body feels the same attention as the core it came from.
+        bud.mood.attentive = open && intent.active
+        if (intent.at) bud.mood.at = intent.at
       }
       if (intent.type === 'select') turn(!open)
       if (intent.type === 'dismiss' && open) fold()
@@ -92,13 +94,13 @@ export const Seed = ({ label, children, onOpenChange, onIntent, className = '' }
 
   return (
     <div ref={root} className={`biome-seed ${className}`} data-phase={phase}>
-      <button ref={control} id={`${id}label`} type="button" className="biome-seed__husk" aria-expanded={open} aria-controls={`${id}panel`}>
+      <button ref={control} id={`${id}label`} type="button" className="biome-seed__core" aria-expanded={open} aria-controls={`${id}panel`}>
         {label}
       </button>
       <div
         ref={panel}
         id={`${id}panel`}
-        className="biome-seed__leaf"
+        className="biome-seed__content"
         role="group"
         aria-labelledby={`${id}label`}
         tabIndex={-1}

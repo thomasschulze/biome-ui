@@ -60,8 +60,8 @@ test('keyboard focus is drawn round the surface, and a click draws none', async 
   const { basil } = await open(page)
   const box = await basil.boundingBox()
   if (!box) throw new Error('no box')
-  // A strip across the upper edge of the leaf, where the ring runs.
-  const clip = { x: box.x + box.width * 0.4, y: box.y - 14, width: 40, height: 22 }
+  // A strip below the lower edge of the cell, where the ring runs.
+  const clip = { x: box.x + box.width * 0.4, y: box.y + box.height - 10, width: 40, height: 34 }
   const ring = () =>
     page.screenshot({ clip }).then((png) =>
       page.evaluate(async (data) => {
@@ -70,7 +70,7 @@ test('keyboard focus is drawn round the surface, and a click draws none', async 
         c.drawImage(image, 0, 0)
         const { data: px } = c.getImageData(0, 0, image.width, image.height)
         let dark = 0
-        for (let i = 0; i < px.length; i += 4) if (px[i]! < 90 && px[i + 1]! < 110) dark++
+        for (let i = 0; i < px.length; i += 4) if (px[i]! < 50 && px[i + 1]! < 85) dark++
         return dark
       }, png.toString('base64')),
     )

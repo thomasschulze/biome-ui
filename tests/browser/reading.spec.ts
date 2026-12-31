@@ -49,15 +49,17 @@ const lowestContrast = async (page: Page) => {
 
 for (const light of ['daylight', 'dusk'])
   test(`all text is readable in ${light}, closed and open`, async ({ page }) => {
-    const { seed, panel } = await open(page, `light=${light}`)
+    const { seed, panel } = await open(page, `light=${light}&quality=high`)
     const closed = await lowestContrast(page)
+    await page.waitForTimeout(1500)
+    closed.push(...(await lowestContrast(page)))
     await seed.click()
     await expect(panel).toBeVisible()
-    await page.waitForTimeout(2000)
+    await page.waitForTimeout(3000)
     const opened = await lowestContrast(page)
     const all = [...closed, ...opened].sort((a, b) => a.contrast - b.contrast)
     console.log(light, test.info().project.name, all[0])
-    expect(opened.length).toBeGreaterThan(closed.length)
+    expect(opened.length).toBeGreaterThan(closed.length / 2)
     expect(all.filter((t) => t.contrast < 4.5)).toEqual([])
   })
 

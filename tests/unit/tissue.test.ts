@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { summarise } from '../../demo/frameStats.ts'
-import { growTissue } from '../../src/surface/tissue.ts'
+import { growTissue } from '../../src/look/tissue.ts'
 
 it('repeats without a seam', () => {
   const size = 128

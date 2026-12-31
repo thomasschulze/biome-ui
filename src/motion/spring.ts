@@ -41,10 +41,13 @@ export const advance = (s: Spring, target: number, { frequency: w, damping: z }:
   }
 }
 
-/** Named speeds. None is linear, and only growth swings past its target, slightly. */
+/** Named speeds. None is linear. Growth and the current swing past their target a little, as heavy water does. */
 export const motion = {
-  growth: { frequency: 9, damping: 0.78 },
+  growth: { frequency: 8.5, damping: 0.74 },
   attention: { frequency: 7, damping: 1 },
   touch: { frequency: 16, damping: 0.6 },
-  withdraw: { frequency: 12, damping: 1 },
+  withdraw: { frequency: 13, damping: 1 },
+  light: { frequency: 5, damping: 1 },
+  current: { frequency: 2.2, damping: 0.5 },
+  camera: { frequency: 3.2, damping: 1 },
 } as const satisfies Record<string, SpringConfig>

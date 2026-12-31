@@ -2,7 +2,7 @@
  * One small repeating picture that every surface samples, so the shader does
  * not have to compute noise for each pixel.
  *
- * red: soft cloud, green: cell walls, blue: large blots, alpha: fine grain
+ * red: soft cloud, green: distance to the nearest cell wall, blue: another cloud, alpha: fine grain
  */
 export const TISSUE_SIZE = 256
 
@@ -66,8 +66,8 @@ export const growTissue = (size = TISSUE_SIZE): Uint8Array<ArrayBuffer> => {
       const v = y / size
       const i = (y * size + x) * 4
       data[i] = 255 * layered(u, v, 5, 4, 1)
-      data[i + 1] = 255 * cells(u, v, 16)
-      data[i + 2] = 255 * layered(u, v, 3, 3, 40)
+      data[i + 1] = 255 * cells(u, v, 9)
+      data[i + 2] = 255 * layered(u, v, 4, 3, 40)
       data[i + 3] = 255 * hash(x, y, 90)
     }
   return data

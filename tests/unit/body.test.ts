@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { Body, radiiOf, sproutOf, type Rect } from '../../src/surface/body.ts'
+import { Body, budTarget, type Rect } from '../../src/surface/body.ts'
 
-const small: Rect = { left: 140, top: 30, width: 12, height: 10 }
-const large: Rect = { left: 20, top: 60, width: 400, height: 300 }
+const small: Rect = { left: 80, top: 40, width: 60, height: 24 }
+const large: Rect = { left: 0, top: 100, width: 400, height: 300 }
+const core: Rect = { left: 0, top: 0, width: 230, height: 74 }
 
 const live = (body: Body, target: Rect, seconds: number) => {
   for (let t = 0; t < seconds; t += 1 / 60) body.step(target, null, 1 / 60, false)
@@ -10,25 +11,26 @@ const live = (body: Body, target: Rect, seconds: number) => {
 
 describe('Body', () => {
   it('is in place from its first frame instead of flying in', () => {
-    const body = new Body('leaf', 1)
+    const body = new Body('cell', 1)
     body.step(large, null, 1 / 60, false)
-    expect([body.left.value, body.top.value, body.right.value, body.bottom.value]).toEqual([20, 60, 420, 360])
+    expect([body.left.value, body.top.value, body.right.value, body.bottom.value]).toEqual([0, 100, 400, 400])
   })
 
-  it('unfolds from its base: the tip arrives last', () => {
-    const body = new Body('leaf', 1)
+  it('pours out: the far edge arrives last, and all come to rest', () => {
+    const body = new Body('bud', 1)
     live(body, small, 0.1)
     body.mood.open = true
-    live(body, large, 0.15)
+    live(body, large, 0.12)
     const done = (now: number, from: number, to: number) => (now - from) / (to - from)
-    expect(done(body.left.value, 140, 20)).toBeGreaterThan(done(body.right.value, 152, 420))
+    expect(done(body.left.value, 80, 0)).toBeGreaterThan(done(body.right.value, 140, 400))
     live(body, large, 3)
-    expect(body.right.value).toBeCloseTo(420, 1)
-    expect(body.bottom.value).toBeCloseTo(360, 1)
+    expect(body.right.value).toBeCloseTo(400, 1)
+    expect(body.bottom.value).toBeCloseTo(400, 1)
+    expect(body.wax.value).toBeCloseTo(0, 2)
   })
 
-  it('never turns inside out while folding back', () => {
-    const body = new Body('leaf', 1)
+  it('never turns inside out while flowing back', () => {
+    const body = new Body('bud', 1)
     body.step(large, null, 1 / 60, false)
     for (let i = 0; i < 180; i++) {
       body.step(small, null, 1 / 60, false)
@@ -37,19 +39,31 @@ describe('Body', () => {
     }
   })
 
+  it('turns round in the middle of opening without a jump', () => {
+    const body = new Body('bud', 1)
+    body.step(small, null, 1 / 60, false)
+    body.mood.open = true
+    live(body, large, 0.15)
+    let before = body.right.value
+    body.mood.open = false
+    for (let i = 0; i < 120; i++) {
+      body.step(small, null, 1 / 60, false)
+      expect(Math.abs(body.right.value - before)).toBeLessThan(30)
+      before = body.right.value
+    }
+    expect(before).toBeCloseTo(140, 0)
+  })
+
   it('takes every state at once when motion is not wanted', () => {
-    const body = new Body('leaf', 1)
+    const body = new Body('bud', 1)
     body.step(small, null, 1 / 60, true)
-    Object.assign(body.mood, { open: true, attentive: true, ringed: true })
+    Object.assign(body.mood, { open: true, attentive: true, ringed: true, selected: true })
     body.step(large, { x: 5, y: 6 }, 1 / 60, true)
-    expect(body.right.value).toBe(420)
-    expect(body.attention.value).toBe(1)
-    expect(body.ring.value).toBe(1)
-    expect(body.open.value).toBe(1)
+    expect([body.right.value, body.attention.value, body.ring.value, body.selected.value, body.wax.value]).toEqual([400, 1, 1, 1, 0])
   })
 
   it('leans towards the place where attention arrives, and follows it from there', () => {
-    const body = new Body('leaf', 1)
+    const body = new Body('cell', 1)
     body.mood.attentive = true
     body.step(large, { x: 300, y: 100 }, 1 / 60, false)
     expect(body.atX.value).toBe(300)
@@ -60,7 +74,7 @@ describe('Body', () => {
   })
 
   it('gives way for a moment when nudged', () => {
-    const body = new Body('leaf', 1)
+    const body = new Body('cell', 1)
     body.step(large, null, 1 / 60, false)
     body.nudge()
     live(body, large, 0.06)
@@ -68,23 +82,37 @@ describe('Body', () => {
     live(body, large, 2)
     expect(body.press.value).toBeCloseTo(0, 3)
   })
+
+  it('counts its time from the moment it was opened, and skips the stages when nothing may move', () => {
+    const body = new Body('bud', 1)
+    body.age(1, false)
+    expect(body.since).toBe(Infinity)
+    body.mood.open = true
+    body.age(0.1, false)
+    expect(body.course).toEqual({ open: true, since: 0 })
+    body.age(0.1, false)
+    expect(body.since).toBeCloseTo(0.1)
+    body.age(0.1, true)
+    expect(body.since).toBe(Infinity)
+  })
 })
 
-describe('shape', () => {
-  it.each(['leaf', 'husk'] as const)('keeps the corners of a %s inside it at any size', (kind) => {
-    for (const [w, h] of [[1, 1], [60, 40], [900, 50], [300, 700]] as const)
-      for (const r of radiiOf(kind, w, h)) {
-        expect(r).toBeGreaterThanOrEqual(0)
-        expect(r).toBeLessThanOrEqual(Math.min(w, h) / 2)
-      }
+describe('budTarget', () => {
+  const bottom = (r: Rect) => r.top + r.height
+  const closed = { open: false, since: Infinity }
+
+  it('is out of sight in a closed core and bulges below it on attention', () => {
+    expect(bottom(budTarget(closed, false, core, null))).toBeLessThan(bottom(core) - 10)
+    expect(bottom(budTarget(closed, true, core, null))).toBeGreaterThan(bottom(core) + 10)
   })
 
-  it('hides the sprout behind a closed husk and shows it on attention', () => {
-    const husk: Rect = { left: 10, top: 10, width: 224, height: 70 }
-    const bottom = (r: Rect) => r.top + r.height
-    const hidden = sproutOf(husk, false)
-    expect(hidden.top).toBeGreaterThan(husk.top)
-    expect(bottom(hidden)).toBeLessThan(bottom(husk))
-    expect(bottom(sproutOf(husk, true))).toBeGreaterThan(bottom(husk) + 20)
+  it('hangs at the core first, both ways, before it goes on', () => {
+    const opening = budTarget({ open: true, since: 0 }, true, core, large)
+    const closing = budTarget({ open: false, since: 0 }, true, core, null)
+    expect(opening).toEqual(closing)
+    expect(opening.top).toBeLessThan(bottom(core))
+    expect(bottom(opening)).toBeGreaterThan(bottom(core))
+    expect(budTarget({ open: true, since: 0.5 }, true, core, large)).toBe(large)
+    expect(budTarget({ open: false, since: 0.5 }, false, core, null)).toEqual(budTarget(closed, false, core, null))
   })
 })

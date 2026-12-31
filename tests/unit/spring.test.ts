@@ -13,7 +13,7 @@ describe('advance', () => {
 
   it.each(Object.entries(motion))('%s settles on its target', (_, config) => {
     const s = spring(5)
-    advance(s, 100, config, 5)
+    advance(s, 100, config, 30)
     expect(s.value).toBeCloseTo(100, 6)
     expect(s.velocity).toBeCloseTo(0, 6)
   })
