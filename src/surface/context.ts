@@ -1,0 +1,30 @@
+import { createContext, useContext } from 'react'
+import type { Body, Rect } from './body.ts'
+
+/** A surface to draw: its living state and the HTML it belongs to. */
+export interface Surface {
+  id: string
+  body: Body
+  /** The element the surface moves along with, without delay. */
+  anchor: () => HTMLElement | null
+  /** Where the surface should be, in viewport pixels. */
+  target: () => Rect | null
+}
+
+export type Backend = 'WebGPU' | 'WebGL2' | 'none'
+
+export interface Stage {
+  add: (surface: Surface) => () => void
+  /** Asks for a new picture. Needed only while the picture stands still, for `prefers-reduced-motion`. */
+  wake: () => void
+  backend: Backend
+  still: boolean
+}
+
+export const StageContext = createContext<Stage | null>(null)
+
+export const useStage = (): Stage => {
+  const stage = useContext(StageContext)
+  if (!stage) throw new Error('biome-ui: components need a <BiomeStage> around them')
+  return stage
+}
