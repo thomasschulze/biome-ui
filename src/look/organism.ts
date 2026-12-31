@@ -1,6 +1,6 @@
 import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshBasicNodeMaterial, RepeatWrapping, Vector2, Vector3 } from 'three/webgpu'
 import type { Node } from 'three/webgpu'
-import { abs, atan, clamp, cos, dot, exp, float, floor, Fn, fract, hash, If, length, log, max, min, mix, normalize, pow, round, select, sin, smoothstep, sqrt, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
+import { abs, atan, clamp, cos, dot, exp, float, floor, Fn, fract, hash, If, length, max, mix, normalize, pow, round, select, sign, sin, smoothstep, sqrt, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
 import { createField, createFieldData } from './field.ts'
 import { palettes, type Palette } from './palette.ts'
 import { growTissue, TISSUE_SIZE } from './tissue.ts'
@@ -20,15 +20,23 @@ const LIGHT = vec2(-0.55, -0.835)
 /** Towards the coloured lamp on the other side. */
 const COUNTER = vec2(0.86, 0.51)
 
-/** Lamps in the room: place as a share of the frame, radius in pixels, strength, and which of the three colours. */
-const LAMPS: readonly [x: number, y: number, radius: number, strength: number, colour: 'lampWarm' | 'lampRed' | 'lampCold'][] = [
-  [0.93, 0.66, 78, 0.9, 'lampRed'],
-  [0.8, 0.86, 52, 0.75, 'lampWarm'],
-  [0.985, 0.42, 40, 0.55, 'lampWarm'],
-  [0.04, 0.9, 64, 0.55, 'lampCold'],
-  [0.6, 0.95, 34, 0.6, 'lampRed'],
-  [0.52, 0.47, 22, 0.45, 'lampCold'],
-]
+/** Where the passage ends, as a share of the frame. */
+const END = [0.7, 0.6] as const
+/** How wide the passage is at depth 1, as a share of the height of the frame. */
+const BORE = 0.44
+
+/**
+ * Lamps along the passage. Each row hangs in one direction from its end, and
+ * the lamps of a row get smaller, closer and dimmer with the depth: that is
+ * what makes the room readable although nothing in it is in focus.
+ */
+const LAMPS = (
+  [
+    { across: 0.98, up: 0.16, colour: 'lampRed', size: 62, tall: 2.1, strength: 0.95, depths: [0.92, 1.5, 2.5, 4.4] },
+    { across: 0.42, up: 0.86, colour: 'lampWarm', size: 44, tall: 1.25, strength: 0.72, depths: [1.05, 1.9, 3.4] },
+    { across: -0.5, up: -0.9, colour: 'lampCold', size: 40, tall: 1.3, strength: 0.4, depths: [1.7, 3] },
+  ] as const
+).flatMap(({ depths, ...row }) => depths.map((depth) => ({ ...row, depth })))
 
 /**
  * The whole shot in one pass: the inside of a machine that has grown, lamps
@@ -79,36 +87,58 @@ export const createOrganism = () => {
     return smoothstep(r.add(soft), r.sub(soft), l).mul(select(h.lessThan(share), float(1), float(0))).mul(h3.mul(0.6).add(0.4))
   }
 
-  /** The room: a ribbed passage that runs away from the eye, far out of focus. */
+  /** The room: a ribbed passage, grown rather than built, that runs away into haze. */
   const room = (p: V2): V3 => {
     const far = seen(p, 1)
-    const q = far.div(size).sub(vec2(0.6, 0.44)).mul(vec2(size.x.div(size.y).clamp(0.7, 1.7), 1))
-    const wild = noise(far.div(1700).add(vec2(0, time.mul(0.0012))), 2).rb.sub(0.5)
-    const depth = log(max(length(q.mul(vec2(1, 1.25))), 0.03)).add(wild.x.mul(0.5))
-    const angle = atan(q.y, q.x)
-    // Ribs across and sinews along the passage, both a little different everywhere.
-    const rib = cos(depth.mul(8.2).add(wild.y.mul(3)).sub(time.mul(0.05))).mul(0.5).add(0.5)
-    const sinew = cos(angle.mul(13).add(depth.mul(2.2)).add(wild.x.mul(5))).mul(0.5).add(0.5)
-    const relief = smoothstep(0.15, 0.95, rib).mul(sinew.mul(0.55).add(0.45))
-    const mouth = smoothstep(-2.4, 0.1, depth)
-    const wall = mix(colour('recess'), colour('wall'), relief.mul(mouth.mul(0.7).add(0.3)).mul(byLight(0.8, 0.95)).add(byLight(0.25, 0)))
-    // Light of the lamps grazes the ribs.
-    const s = far.div(size)
-    const glance = pow(rib, 3).mul(sinew)
-    const red = exp(length(s.sub(vec2(0.97, 0.68)).mul(vec2(1.6, 1.3))).mul(-3.1))
-    const shot = mix(wall, colour('lampRed'), clamp(red.mul(glance.mul(0.85).add(byLight(0.12, 0.2))), 0, 0.8)).toVar()
-    const cold = exp(length(s.sub(vec2(0.02, 0.05)).mul(vec2(1.5, 1.1))).mul(byLight(-1.6, -2.6)))
-    shot.assign(mix(shot, colour('haze'), clamp(cold.mul(byLight(0.95, 0.75)), 0, 0.9)))
+    const aspect = size.x.div(size.y).clamp(0.6, 1.8)
+    const q = far.div(size).sub(vec2(...END)).mul(vec2(aspect, 1)).toVar()
+    const wild = noise(far.div(1500).add(vec2(0, time.mul(0.0012))), 1.5).rb.sub(0.5).toVar()
+    // A vault above, upright walls and a floor below: a shape one reads as a passage at once.
+    const vault = length(q.mul(vec2(1.22, 0.92)))
+    const hall = pow(pow(abs(q.x).mul(1.22), 5).add(pow(abs(q.y).mul(1.5), 5)), 0.2)
+    const r = max(mix(vault, hall, smoothstep(-0.05, 0.05, q.y)).mul(wild.x.mul(0.34).add(1)), 0.012).toVar()
+    const floorward = smoothstep(0.75, 0.95, q.y.mul(1.5).div(r)).toVar()
+    /** 1 at the bore, growing towards the end of the passage. */
+    const depth = float(BORE).div(r).toVar()
+    const angle = atan(q.y, q.x).toVar()
+    const mist = smoothstep(0.9, 4.6, depth).toVar()
 
-    for (const [x, y, radius, strength, name] of LAMPS) {
+    // Arches of the passage: lit on the edge that faces its end, dark in the hollow behind.
+    const step = fract(depth.sub(0.6).max(0.05).pow(0.72).mul(2.1).add(wild.y.mul(0.9)).add(sin(angle.mul(3).add(depth)).mul(0.05)))
+    // The further away, the more they melt into the haze.
+    const clear = smoothstep(4.2, 1.1, depth).toVar()
+    const arch = mix(float(0.55), smoothstep(0.02, 0.4, step).mul(smoothstep(0.95, 0.5, step)), clear)
+    const edge = smoothstep(0.2, 0.5, step).mul(smoothstep(0.8, 0.5, step)).mul(smoothstep(0.3, 0.62, noise(vec2(angle.mul(0.3), depth.mul(0.07)), 1).r)).mul(clear)
+    // Tendons and pipes run along it.
+    const tendon = cos(angle.mul(11).add(wild.x.mul(7)).add(sin(depth.mul(1.4)).mul(0.5))).mul(0.5).add(0.5)
+    const relief = arch.mul(0.72).add(0.12).mul(tendon.mul(0.6).add(0.4))
+    const shot = mix(colour('recess'), colour('wall'), clamp(relief.mul(floorward.mul(-0.6).add(1)).mul(byLight(1.25, 1.1)).add(byLight(0.08, 0)), 0, 1)).toVar()
+    shot.assign(mix(shot, colour('haze'), edge.mul(tendon.mul(0.7).add(0.3)).mul(byLight(0.6, 0.6)).mul(smoothstep(0.5, 1.5, depth))))
+    // The light of the red row grazes the near arches on its side.
+    const graze = exp(length(q.sub(vec2(0.42, -0.02)).mul(vec2(1, 0.8))).mul(-3.4))
+    shot.assign(mix(shot, colour('lampRed'), clamp(graze.mul(edge.mul(0.9).add(relief.mul(0.6)).add(0.12)).mul(byLight(0.7, 1)), 0, 0.85)))
+    // Haze gathers towards the end, where most of the light is.
+    shot.assign(mix(shot, colour('haze'), mist.mul(byLight(0.94, 0.8))))
+    shot.assign(mix(shot, colour('sheen'), exp(r.mul(byLight(-11, -13))).mul(byLight(0.8, 0.42))))
+    // The floor is wet: it draws the light out towards the eye.
+    const pool = smoothstep(0.02, 0.3, q.y).mul(exp(abs(q.x.add(wild.x.mul(0.12))).mul(-6))).mul(smoothstep(0.62, 0.35, noise(vec2(far.x.div(1300), far.y.div(150)), 1).r))
+    shot.assign(mix(shot, colour('haze'), pool.mul(byLight(0.6, 0.62))))
+
+    for (const { across, up, colour: name, size: radius, tall, strength, depth: z } of LAMPS) {
       // The lens is anamorphic: points out of focus become upright ovals, and streaks run sideways.
-      const to = seen(p, 0.8).sub(size.mul(vec2(x, y))).toVar()
-      const l = length(to.mul(vec2(1.32, 1)))
-      const r = float(radius).mul(dive.mul(0.25).add(1))
-      const disc = smoothstep(r.add(3), r.sub(5), l).mul(smoothstep(r.mul(0.35), r, l).mul(0.45).add(0.55))
-      const halo = exp(l.div(radius * -2.1)).mul(0.5)
-      const streak = exp(abs(to.y).div(-2.6)).mul(exp(abs(to.x).div(-radius * 5))).mul(0.34)
-      shot.assign(mix(shot, colour(name), clamp(disc.mul(0.5).add(halo).add(streak).mul(strength).mul(byLight(0.62, 0.9)), 0, 0.92)))
+      const at = vec2(...END).add(vec2(float((across * BORE) / z).div(aspect), (-up * BORE) / z)).mul(size)
+      const to = seen(p, 0.85).sub(at).toVar()
+      const reach = radius / z ** 0.85
+      const l = length(to.mul(vec2(tall, 1))).div(reach * (tall > 2 ? 1.5 : 1)).toVar()
+      const ragged = noise(to.div(reach * 9).add(z), 2).r.sub(0.5).mul(0.5).add(1)
+      // Four layers: a hot core, the disc of the lens with a dissolving edge, a wide bloom and the streak.
+      const hot = exp(l.mul(l).mul(-5))
+      const disc = smoothstep(1.25, 0.35, l).mul(ragged)
+      const bloom = exp(l.mul(-0.85)).mul(0.42)
+      const streak = exp(abs(to.y).div(-3.2)).mul(exp(abs(to.x).div(-reach * 5.5))).mul(0.26)
+      const fade = strength / z ** 0.22
+      shot.assign(mix(shot, colour(name), clamp(disc.mul(0.42).add(bloom).add(streak).mul(fade).mul(byLight(0.8, 1)), 0, 0.93)))
+      shot.assign(mix(shot, mix(colour(name), colour('sheen'), 0.62), hot.mul(fade * 0.72)))
     }
     return shot
   }
@@ -126,12 +156,14 @@ export const createOrganism = () => {
 
   const paint = Fn(() => {
     const p = vec2(uv().x, uv().y.oneMinus()).mul(size).toVar()
-    const { d, away, nature, glow, nucleus, rim, cable } = createField(field, time, size.x)(p)
+    const { d, away, local, joint, nature, glow, nucleus, rim, cable } = createField(field, time, size.x)(p)
     const wax = smoothstep(0.1, 0.9, nature.x).toVar()
     const attention = nature.y
     const deep = d.negate().toVar()
     const inside = smoothstep(0.8, -0.8, d).toVar()
     const rough = noise(p.div(300), 0).toVar()
+    /** 0 where two bodies grow together: no rim and no highlight there. */
+    const apart = smoothstep(0.62, 0.12, joint).toVar()
 
     // A heartbeat that runs outwards through every body. Slow: about 45 a minute.
     const beat = pow(sin(time.mul(2.35).sub(deep.mul(0.022)).add(p.x.mul(0.004))).mul(0.5).add(0.5), 5).toVar()
@@ -183,20 +215,32 @@ export const createOrganism = () => {
       ground.assign(mix(ground, mix(colour('shell'), colour('sheen'), smoothstep(0.1, 0, abs(fract(lane).sub(0.46))).mul(0.6)), wet.mul(0.9)))
     })
 
-    // Flesh of a cell: thin and lit through at its rim, dense and even inside.
+    // Resin of a cell: at its edge the room shows through, bent; towards the middle it is dense and even.
     const stir = noise(p.div(620).add(vec2(time.mul(0.006), time.mul(-0.004))), 1).r.sub(0.5)
-    const flesh = mix(mix(behind, colour('cellThin'), 0.72), colour('cell').mul(stir.mul(0.12).add(1)), smoothstep(2, 40, deep)).toVar()
-    // Vessels branch from the rim inwards and carry the heartbeat.
+    const flesh = mix(mix(behind, colour('cellThin'), 0.5), colour('cell').mul(stir.mul(0.14).add(1)), smoothstep(3, 46, deep)).toVar()
+    // Which side of the body this is: -1 towards the light, 1 away from it.
+    const lee = dot(local, LIGHT).negate().toVar()
+    // Light enters at the upper left, crosses the body and gathers on the far side, as in a filled glass.
+    const cross = smoothstep(-0.5, 1.25, lee)
+    flesh.assign(mix(flesh, colour('shadow'), smoothstep(0.35, -1.1, lee).mul(byLight(0.1, 0.4))))
+    flesh.assign(mix(flesh, colour('lampRed'), cross.mul(calm.mul(byLight(-0.62, -0.72)).add(1)).mul(byLight(0.42, 0.5))))
+    // Small organs hang in it at different depths; they are out of focus and stay off the text.
+    const organ = floating(p.add(away.mul(tilt).mul(26)), 74, 10, 5, 0.6, 0.12, 7).mul(open)
+    flesh.assign(mix(flesh, mix(colour('vessel'), colour('lampWarm'), rough.b), organ.mul(byLight(0.32, 0.4))))
+    // Vessels branch from the rim inwards, get finer on their way and carry the heartbeat.
     const curl = noise(p.div(410), 1).rb.sub(0.5).mul(0.16)
     const wide = noise(p.div(760).add(curl), 0).g
     const fine = noise(p.div(330).add(curl.mul(1.7)).add(0.4), 0).g
-    const flush = beat.mul(0.5).add(0.62)
-    const vessels = smoothstep(0.16, 0.02, wide).mul(0.8).add(smoothstep(0.12, 0.02, fine).mul(0.42)).mul(open.mul(0.96).add(0.04))
-    flesh.assign(mix(flesh, colour('vessel'), clamp(vessels.mul(flush), 0, 0.85)))
-    // The lamps on the far side shine into it.
-    const through = smoothstep(2, 12, deep).mul(smoothstep(40, 10, deep)).mul(pow(max(dot(away, COUNTER), 0), 1.6))
-    flesh.assign(mix(flesh, colour('lampRed'), through.mul(byLight(0.35, 0.62))))
-    flesh.assign(mix(flesh, colour('shadow'), smoothstep(16, 2, deep).mul(max(facing.mul(0.5).add(0.5), 0)).mul(byLight(0.35, 0.55))))
+    const flush = beat.mul(0.4).add(0.5)
+    const vessels = smoothstep(open.mul(0.13).add(0.015), 0.005, wide).mul(0.8).add(smoothstep(open.mul(0.09).add(0.01), 0, fine).mul(0.4)).mul(open.mul(0.97).add(0.03)).toVar()
+    // Their shade lies below them, so they float inside.
+    flesh.assign(mix(flesh, colour('vessel'), clamp(vessels.mul(flush), 0, 0.8)))
+    // The wall on the far side, seen through the body, and the light it catches.
+    const through = smoothstep(2, 12, deep).mul(smoothstep(40, 10, deep)).mul(pow(max(dot(away, COUNTER), 0), 1.6)).toVar()
+    const lens = smoothstep(9, 0, abs(deep.sub(rough.b.mul(16)).sub(15))).mul(smoothstep(0.1, 0.9, facing.negate()))
+    flesh.assign(mix(flesh, colour('shadow'), smoothstep(26, 2, deep).mul(byLight(0.3, 0.62))))
+    flesh.assign(mix(flesh, colour('lampRed'), through.mul(byLight(0.4, 0.6))))
+    flesh.assign(mix(flesh, mix(colour('lampWarm'), colour('sheen'), byLight(0.5, 0.15)), lens.mul(byLight(0.62, 0.5)).mul(apart)))
     flesh.assign(mix(flesh, colour('lampWarm'), attention.mul(calm.mul(-0.72).add(1)).mul(0.24)))
 
     // A chosen cell opens a port: a lit eye of fluid in a ring of gold.
@@ -209,46 +253,101 @@ export const createOrganism = () => {
     const hub = metal(vec2(sin(port.mul(0.9)), cos(p.x.add(p.y).mul(0.1))).mul(0.8), float(0.75))
     flesh.assign(mix(flesh, hub, band))
 
-    // The pod: plates of resin over a lit core.
-    const wrap = facing.mul(tilt).mul(0.5).add(0.5)
-    const pod = mix(colour('shellDeep'), colour('shell'), smoothstep(0.02, 0.62, wrap.add(rough.r.sub(0.5).mul(0.3)))).toVar()
-    const plate = abs(fract(p.x.add(away.x.mul(tilt).mul(20)).add(sin(p.y.mul(0.06)).mul(7)).div(37)).sub(0.5)).mul(37)
-    const seam = smoothstep(2.4, 0.6, plate).mul(open.mul(0.92).add(0.08))
-    const light = attention.mul(beat.mul(0.35).add(0.5)).add(beat.mul(0.12)).add(0.14).toVar()
-    const ember = smoothstep(0, 1, t).mul(0.35).add(smoothstep(0.62, 0.38, rough.b).mul(0.4)).add(through.mul(0.7))
-    pod.assign(mix(pod, colour('shellDeep'), seam.mul(0.75)))
-    pod.assign(mix(pod, colour('core'), clamp(ember.mul(light).add(seam.mul(light).mul(0.9)), 0, 0.8).mul(calm.mul(byLight(-0.2, -0.45)).add(1))))
+    // The pod: thick resin over folded tissue, with a core that is lit from within.
+    const wrap = facing.mul(tilt).mul(0.55).add(0.5).sub(lee.mul(0.16))
+    const pod = mix(colour('shellDeep'), colour('shell'), smoothstep(0.05, 0.8, wrap.add(rough.r.sub(0.5).mul(0.25)))).toVar()
+    // Folds run from end to end and close towards the tips, as on a seed.
+    const fold = abs(fract(local.y.mul(1.7).div(max(cos(clamp(local.x, -1, 1).mul(1.35)), 0.2)).add(rough.b.mul(0.42)).add(sin(p.x.mul(0.021)).mul(0.12))).sub(0.5)).mul(2)
+    const seam = smoothstep(0.24, 0.02, fold).mul(open.mul(0.86).add(0.1))
+    const light = attention.mul(beat.mul(0.3).add(0.62)).add(beat.mul(0.12)).add(0.2).toVar()
+    const heart = exp(dot(local, local).mul(-1.5)).mul(0.5)
+    const ember = heart.add(smoothstep(0.62, 0.38, rough.b).mul(0.22)).add(through.mul(0.8)).add(lens.mul(0.55))
+    pod.assign(mix(pod, colour('shellDeep'), seam.mul(0.7)))
+    pod.assign(mix(pod, colour('core'), clamp(ember.mul(light).add(seam.mul(light).mul(0.7)), 0, 0.8).mul(calm.mul(byLight(-0.2, -0.45)).add(1))))
+    pod.assign(mix(pod, colour('shellDeep'), smoothstep(20, 1, deep).mul(0.6)))
 
     const body = mix(flesh, pod, wax).toVar()
 
-    // Wet skin: a broken, sharp highlight, and a faint second one from the lamp.
+    // Wet skin: a window lies on the shoulder as a long broken band, with a hard glint and the red lamp opposite.
     const pores = vec2(rough.r.sub(0.5), rough.b.sub(0.5)).mul(open.mul(0.55))
     const normal = vec3(away.mul(tilt).add(pores.mul(tilt.add(0.12))), sqrt(max(tilt.mul(tilt).oneMinus(), 0.02)))
-    const wet = pow(max(dot(normal, normalize(vec3(LIGHT.mul(0.86), 0.62))), 0), 58)
+    const wet = pow(max(dot(normal, normalize(vec3(LIGHT.mul(0.86), 0.62))), 0), 70)
     const glint = pow(max(dot(normal, normalize(vec3(COUNTER.mul(0.95), 0.5))), 0), 34)
-    body.assign(mix(body, colour('lampRed'), glint.mul(byLight(0.25, 0.6))))
-    body.assign(mix(body, colour('sheen'), wet.mul(byLight(0.95, 0.8))))
+    const ripple = rough.r.sub(0.5).mul(22)
+    const pane = smoothstep(11, 14, deep.add(ripple)).mul(smoothstep(27, 21, deep.add(ripple))).mul(smoothstep(0.35, 0.95, facing)).mul(smoothstep(0.36, 0.56, noise(p.div(vec2(520, 260)), 1).b))
+    body.assign(mix(body, colour('lampRed'), glint.mul(byLight(0.3, 0.6)).mul(apart)))
+    body.assign(mix(body, colour('sheen'), max(wet.mul(byLight(0.95, 0.75)), pane.mul(byLight(0.75, 0.3))).mul(apart)))
 
     const shot = mix(ground, body, inside).toVar()
 
-    // The rim: metal that has grown round the body like a spine, link by link.
-    const links = max(round(rim.y.div(21)), 2)
-    const phase = rim.x.div(rim.y).mul(links).toVar()
-    const link = fract(phase).sub(0.5).toVar()
-    const knuckle = cos(link.mul(6.283))
-    const old = noise(vec2(rim.x.div(520), rim.y.div(900)), 1).r.sub(0.5)
-    const thick = rim.w.mul(old.mul(5).add(knuckle.mul(1.5)).add(8)).toVar()
-    const across = d.sub(2.5).div(max(thick, 0.5)).toVar()
-    const along = vec2(away.y, away.x.negate()).mul(rim.z).mul(sin(link.mul(6.283)).mul(-0.5))
-    const spine = metal(away.mul(across.mul(1.02)).add(along), rough.r.add(old.mul(0.5))).toVar()
-    spine.mulAssign(smoothstep(0.5, 0.4, abs(link)).mul(0.6).add(0.4))
-    // A rivet on every link of a full rim.
-    const head = length(vec2(link.mul(rim.y).div(links), d.sub(2.5))).toVar()
-    const rivet = smoothstep(3.1, 2.3, head).mul(smoothstep(0.75, 0.95, rim.w))
-    spine.assign(mix(spine, colour('shadow'), smoothstep(4.6, 3, head).mul(smoothstep(0.75, 0.95, rim.w)).mul(0.6)))
-    spine.assign(mix(spine, colour('gold').mul(facing.mul(0.25).add(0.95)), rivet))
-    shot.assign(mix(shot, colour('shadow'), smoothstep(1.9, 0.9, abs(across)).mul(0.5).mul(min(rim.w.mul(2), 1))))
-    shot.assign(mix(shot, spine, smoothstep(1.04, 0.9, abs(across)).mul(smoothstep(0.1, 0.3, rim.w))))
+    // The setting: pieces of bone and worn metal of very different length on one sinew, some overgrown, some missing.
+    const quarter = abs(rim.z)
+    const wayDown = sign(rim.z)
+    const pieces = max(round(rim.y.div(82)), 2)
+    const uneven = hash(quarter.mul(7).add(3)).sub(0.5).mul(0.24)
+    const share = clamp(rim.x.div(max(rim.y, 1)), 0, 0.9999)
+    const run = share.add(sin(share.mul(6.283)).mul(uneven)).mul(pieces).toVar()
+    const id = floor(run).add(quarter.mul(16)).toVar()
+    const long = rim.y.div(pieces)
+    const inPiece = fract(run).sub(0.5).toVar()
+    /** Pixels to the nearest end of this piece. */
+    const end = float(0.5).sub(abs(inPiece)).mul(long).toVar()
+    const kind = hash(id).toVar()
+    const bony = smoothstep(0.62, 0.6, kind)
+    const missing = smoothstep(0.78, 0.8, kind)
+    const pits = noise(p.div(118), 0).toVar()
+    const grown = mix(mix(float(6.2), hash(id.add(911)).mul(5).add(7.5), bony), float(2), missing)
+    const swell = smoothstep(0, 30, end.add(pits.r.sub(0.5).mul(16)))
+    const thick = rim.w.mul(mix(float(2.2), grown, swell).add(rough.b.sub(0.5).mul(5)).max(1.8)).mul(apart.mul(0.9).add(0.1)).toVar()
+    const across = d.sub(1.5).sub(rough.r.sub(0.5).mul(5)).div(max(thick, 0.5)).clamp(-3, 3).toVar()
+    const tangent = vec2(away.y, away.x.negate()).mul(wayDown).toVar()
+    const slope = swell.oneMinus().mul(sign(inPiece)).mul(0.75)
+    const bump = vec2(pits.r.sub(0.5), pits.b.sub(0.5))
+    // Never longer than 1, or the powers below would overflow.
+    const lie = away.mul(clamp(across, -1.1, 1.1).mul(0.98)).add(tangent.mul(slope)).add(bump.mul(0.95)).toVar()
+    const relief = lie.div(max(length(lie), 1)).toVar()
+    const upright = sqrt(max(dot(relief, relief).oneMinus(), 0.04))
+    const solid = vec3(relief, upright)
+
+    // Bone keeps the light: soft across, dark in its pores and cracks, stained towards the flesh.
+    const day = clamp(dot(solid, normalize(vec3(LIGHT, 0.75))), 0, 1).toVar()
+    const crack = smoothstep(0.1, 0.02, noise(p.div(250).add(0.2), 0).g)
+    const stain = clamp(crack.mul(0.55).add(smoothstep(0.52, 0.3, pits.b).mul(0.5)).add(smoothstep(-0.1, -1, across).mul(0.45)), 0, 1)
+    const bone = mix(colour('boneDeep'), colour('bone'), clamp(day.mul(1.12).add(0.06).sub(stain.mul(0.5)), 0, 1)).toVar()
+    bone.assign(mix(bone, colour('lampRed'), pow(max(dot(relief, COUNTER), 0), 1.6).mul(byLight(0.2, 0.6))))
+    const steel = metal(relief, rough.r.add(hash(id.add(77)).mul(0.22)))
+    const sinew = mix(colour('shadow'), colour('vessel'), day.mul(0.8).add(0.1))
+    const setting = mix(mix(steel, bone, bony), sinew, missing.mul(swell)).toVar()
+
+    // Only here and there a made part: a collar with two ridges and a screw between them.
+    const knot = round(run)
+    const inner = select(knot.greaterThan(0.5).and(knot.lessThan(pieces.sub(0.5))), float(1), float(0))
+    const made = smoothstep(0.36, 0.34, hash(knot.add(quarter.mul(16)).add(5003))).mul(inner).mul(smoothstep(0.7, 0.95, rim.w)).mul(smoothstep(0.7, 1, apart)).toVar()
+    const collarAt = run.sub(knot).mul(long).toVar()
+    const collarAcross = d.sub(1.5).div(9.5).clamp(-3, 3).toVar()
+    const onCollar = smoothstep(11, 9.6, abs(collarAt)).mul(smoothstep(1.02, 0.9, abs(collarAcross))).mul(made)
+    const ridges = cos(collarAt.mul(0.62)).negate()
+    const collarFace = away.mul(collarAcross.mul(0.95)).add(tangent.mul(sin(collarAt.mul(0.62)).mul(0.55)))
+    const brass = metal(collarFace, rough.r.mul(0.5).add(0.42)).mul(ridges.mul(0.2).add(0.86)).toVar()
+    const head = length(vec2(collarAt, d.sub(1.5)))
+    brass.assign(mix(brass, colour('shadow'), smoothstep(4.4, 3.2, head).mul(0.8)))
+    brass.assign(mix(brass, colour('gold').mul(facing.mul(0.2).add(1)), smoothstep(2.7, 1.9, head)))
+
+    // Flesh creeps over the setting from inside and has swallowed parts of it.
+    const creep = noise(p.div(390).add(0.13), 0).b
+    const cover = smoothstep(0, 0.2, creep.mul(3.1).sub(1.62).sub(across.mul(0.5))).mul(onCollar.oneMinus()).toVar()
+    const lip = mix(colour('cellThin'), colour('vessel'), vessels.mul(0.5).add(byLight(0, 0.22))).mul(day.mul(0.75).add(0.5)).toVar()
+    const gloss = pow(max(dot(solid, normalize(vec3(LIGHT, 0.55))), 0), 26)
+    lip.assign(mix(lip, colour('sheen'), gloss.mul(byLight(0.75, 0.62))))
+    setting.assign(mix(setting, colour('sheen'), gloss.mul(bony).mul(byLight(0.5, 0.3))))
+    setting.assign(mix(setting, lip, cover))
+
+    const there = smoothstep(0.1, 0.3, rim.w)
+    // It presses into the body and throws a small shade on both sides.
+    shot.assign(mix(shot, colour('shadow'), smoothstep(2.3, 0.9, abs(across)).mul(byLight(0.42, 0.7)).mul(there).mul(apart.mul(0.7).add(0.3))))
+    shot.assign(mix(shot, setting, smoothstep(1.05, 0.86, abs(across)).mul(there)))
+    shot.assign(mix(shot, colour('shadow'), smoothstep(14, 10, abs(collarAt)).mul(smoothstep(1.4, 1, abs(collarAcross))).mul(made).mul(0.55)))
+    shot.assign(mix(shot, brass, onCollar))
 
     // In front of everything and far out of focus: something dark that hangs into the frame.
     If(quality.greaterThan(0.5), () => {
@@ -256,12 +355,11 @@ export const createOrganism = () => {
       shot.assign(mix(shot, colour('haze'), front.mul(byLight(0.3, 0.22))))
     })
 
-    const reach = rim.w.mul(9).add(9)
-    shot.assign(mix(shot, colour('ring'), smoothstep(2.2, 1.2, abs(d.sub(reach))).mul(nature.w)))
+    shot.assign(mix(shot, colour('ring'), smoothstep(2.2, 1.2, abs(d.sub(16))).mul(nature.w)))
 
     // Vignette and film grain, which rests where nothing may move.
     const c = p.div(size).sub(0.5)
-    const fall = smoothstep(0.22, 0.9, dot(c, c).mul(2)).mul(dive.mul(0.2).add(byLight(0.35, 0.75))).mul(open)
+    const fall = smoothstep(0.18, 0.85, dot(c, c).mul(2)).mul(dive.mul(0.2).add(byLight(0.5, 0.7))).mul(open)
     shot.assign(mix(shot, colour('recess'), fall))
     const roll = floor(time.mul(12)).mul(vec2(0.371, 0.713))
     const grain = noise(p.div(TISSUE_SIZE).add(roll.mul(open.greaterThan(0.5).select(float(1), float(0)))), 0).a.sub(0.5)

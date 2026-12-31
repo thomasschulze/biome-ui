@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { MAX_BODIES, writeBody } from '../look/field.ts'
 import type { Light } from '../look/palette.ts'
 import { createOrganism } from '../look/organism.ts'
+import { BUDDING_S } from './body.ts'
 import { advance, motion, snap, spring } from '../motion/spring.ts'
 import type { Surface } from './context.ts'
 import { currentAt } from './current.ts'
@@ -13,6 +14,9 @@ const LONGEST_S = 0.1
 
 /** The moment that is shown when nothing may move. */
 const STILL_TIME = 21
+
+/** Content appears once its body comes this near to its final outline, in pixels. The padding is wider. */
+const CARRY_MARGIN = 22
 
 /** How long the threads between a pod and its cell hold. */
 const TEARING_S = 1.15
@@ -72,7 +76,7 @@ export const Scene = ({ surfaces, light, still, quality, onPainted, onWake, onQu
     let count = 0
     let deepest = 0
     let loose = true
-    for (const { body, anchor, target, tether } of surfaces) {
+    for (const { body, anchor, target, tether, onCarry } of surfaces) {
       const a = anchor()?.getBoundingClientRect()
       if (!a || count === MAX_BODIES) continue
       body.age(dt, still)
@@ -81,17 +85,21 @@ export const Scene = ({ surfaces, light, still, quality, onPainted, onWake, onQu
       const x = a.left - stage.left
       const y = a.top - stage.top
       const { at, open } = body.mood
+      const place = { left: to.left - a.left, top: to.top - a.top, width: to.width, height: to.height }
       body.step(
-        { left: to.left - a.left, top: to.top - a.top, width: to.width, height: to.height },
+        place,
         at && { x: at.x - a.left, y: at.y - a.top },
         dt,
         still,
         still ? 0 : currentAt(now, x + to.left - a.left) * 5,
       )
+      onCarry?.(open && body.since > BUDDING_S && body.carries(place, CARRY_MARGIN))
       writeBody(field, count++, body, x, y)
       if (tether && open && body.since < TEARING_S) {
         loose = false
-        field.tether.value.set(x + (body.left.value + body.right.value) / 2, y + tether.bottom.value, y + body.top.value, body.since / TEARING_S)
+        // They hang where both bodies are, not beside the pod.
+        const middle = Math.min(body.left.value + body.right.value, tether.left.value + tether.right.value) / 2
+        field.tether.value.set(x + middle, y + tether.bottom.value, y + body.top.value, body.since / TEARING_S)
       }
       if (open) {
         deepest = 1

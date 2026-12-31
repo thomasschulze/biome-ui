@@ -1,6 +1,6 @@
 import { Vector4 } from 'three/webgpu'
 import type { Node } from 'three/webgpu'
-import { abs, atan, clamp, cos, dot, exp, float, If, length, Loop, max, min, mix, select, sign, sin, smoothstep, uniform, uniformArray, vec2, vec4 } from 'three/tsl'
+import { abs, atan, clamp, cos, dot, exp, float, floor, If, length, Loop, max, min, mix, select, sign, sin, smoothstep, uniform, uniformArray, vec2, vec4 } from 'three/tsl'
 import type { Body, BodyKind } from '../surface/body.ts'
 
 type Num = Node<'float'>
@@ -107,7 +107,9 @@ const single = (q: V2, place: V4, nature: V4, touch: V4, time: Num) => {
   )
   const whole = c.x.add(bend).add(c.y)
   const turn = select(p.x.mul(p.y).lessThan(0), float(-1), float(1))
-  return { d: box.sub(round).sub(lean).add(give), away, rim: vec4(arc, whole, turn, 0) }
+  // A whole number of its own for each quarter, so that nothing on the rim repeats.
+  const quarter = select(p.x.lessThan(0), float(1), float(2)).add(select(p.y.lessThan(0), float(0), float(2))).add(floor(grain.mul(100)).mul(4))
+  return { d: box.sub(round).sub(lean).add(give), away, local: u, rim: vec4(arc, whole, turn.mul(quarter), 0) }
 }
 
 /**
@@ -119,7 +121,11 @@ export const createField = (data: FieldData, time: Num, width: Num) => (p: V2) =
   const away = vec2(0, 1).toVar()
   /** wax, attention near this point, thickness limit, focus ring */
   const nature = vec4(0, 0, 60, 0).toVar()
-  /** way along the outline, a quarter of its length, direction of that way, hold */
+  /** Where in its body this point lies: -1 to 1 across and down. */
+  const local = vec2(0, 0).toVar()
+  /** 1 in the middle of the bridge between two bodies that touch. */
+  const joint = float(0).toVar()
+  /** way along the outline, a quarter of its length, number of the quarter with the sign of that way, hold */
   const rim = vec4(0, 100, 1, 0).toVar()
   /** Nearest cable: distance over its radius, way along it, side (-1 to 1), radius. */
   const cable = vec4(1e4, 0, 0, 1).toVar()
@@ -146,7 +152,8 @@ export const createField = (data: FieldData, time: Num, width: Num) => (p: V2) =
     d.assign(min(d, di).sub(h.mul(h).mul(k).mul(0.25)))
     away.assign(mix(away, gi, share))
     nature.assign(mix(nature, ni, share))
-
+    local.assign(mix(local, one.local, share))
+    joint.assign(max(joint.mul(select(share.greaterThan(0.5), h, float(1))), h))
 
     // Cables leave each body towards the nearer side of the frame and sag on their way.
     const out = select(place.x.lessThan(width.mul(0.5)), float(-1), float(1))
@@ -171,5 +178,5 @@ export const createField = (data: FieldData, time: Num, width: Num) => (p: V2) =
       glow.assign(max(glow, exp(to.div(-62)).mul(mark.x)))
     })
   })
-  return { d, away, nature, glow, nucleus, rim, cable }
+  return { d, away, local, joint, nature, glow, nucleus, rim, cable }
 }

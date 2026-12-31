@@ -19,6 +19,9 @@ export interface Palette {
   metalDark: string
   metalLight: string
   gold: string
+  /** The setting that has grown: bone in light and in its hollows. */
+  bone: string
+  boneDeep: string
   /** The pod: its shell and the light of the core below it. */
   shell: string
   shellDeep: string
@@ -32,35 +35,37 @@ export type Light = 'daylight' | 'dusk'
 
 export const palettes: Record<Light, Palette> = {
   daylight: {
-    wall: '#cfd2c8',
-    recess: '#8f9a96',
-    haze: '#eef1ea',
-    lampWarm: '#f3c998',
-    lampRed: '#e08a70',
+    wall: '#c3cccd',
+    recess: '#5b6a6e',
+    haze: '#f1f6f5',
+    lampWarm: '#f6d9a6',
+    lampRed: '#9cc4cf',
     lampCold: '#ffffff',
-    cell: '#e6e5d9',
-    cellThin: '#c5a596',
-    vessel: '#a8473f',
-    metalDark: '#2f3432',
-    metalLight: '#eceade',
-    gold: '#b98d4b',
-    shell: '#e3bfa6',
-    shellDeep: '#a8654d',
-    core: '#ff9a6b',
-    shadow: '#2c3634',
+    cell: '#e8eae4',
+    cellThin: '#b9c0b2',
+    vessel: '#6f8a92',
+    metalDark: '#2b3336',
+    metalLight: '#e4e9e6',
+    gold: '#b0925a',
+    shell: '#e9dfc6',
+    shellDeep: '#9c8a66',
+    core: '#ffb566',
+    shadow: '#25323a',
     sheen: '#ffffff',
     ring: '#7a1410',
+    bone: '#f3eee0',
+    boneDeep: '#84806f',
   },
   dusk: {
-    wall: '#17332b',
-    recess: '#040b0a',
-    haze: '#24463a',
+    wall: '#1d4238',
+    recess: '#030908',
+    haze: '#3f7a62',
     lampWarm: '#c9843a',
-    lampRed: '#d3281c',
+    lampRed: '#e0261a',
     lampCold: '#3f9c82',
     cell: '#0f201c',
-    cellThin: '#5a2420',
-    vessel: '#c2352b',
+    cellThin: '#4a1c1a',
+    vessel: '#b8322a',
     metalDark: '#0a0f0d',
     metalLight: '#a9b7a6',
     gold: '#b98a3e',
@@ -70,5 +75,7 @@ export const palettes: Record<Light, Palette> = {
     shadow: '#010403',
     sheen: '#dff3e4',
     ring: '#ffd98a',
+    bone: '#b9ac8a',
+    boneDeep: '#1f1a12',
   },
 }

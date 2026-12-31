@@ -44,6 +44,11 @@ export const Seed = ({ label, children, onOpenChange, onIntent, className = '' }
       body: bud,
       tether: core,
       anchor,
+      onCarry: (carries) => {
+        // Straight into the DOM, as it is asked on every frame. Once shown, content stays until the seed folds.
+        const el = panel.current
+        if (el && (carries || !bud.mood.open)) el.toggleAttribute('data-carried', carries)
+      },
       target: () => {
         const c = coreRect()
         // While both are one drop, the focus ring runs round both.

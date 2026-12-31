@@ -4,11 +4,11 @@
   --biome-pod-ink: #240d08;
   --biome-ring: #7a1410;
   --biome-ground: #c6cbc2;
-  --biome-cell: #e6e5d9;
-  --biome-pod: #e3bfa6;
-  --biome-pod-deep: #a8654d;
-  --biome-core: #e2582c;
-  --biome-core-light: #ffd9a8;
+  --biome-cell: #e8eae4;
+  --biome-pod: #e9dfc6;
+  --biome-pod-deep: #9c8a66;
+  --biome-core: #d9822b;
+  --biome-core-light: #ffe6b4;
   --biome-well: #3a403c;
   --biome-metal: conic-gradient(from 210deg, #4a4f4b, #f2f1e6 14%, #6d716b 24%, #b98d4b 38%, #3a3f3c 52%, #d9d8cc 68%, #5b605b 82%, #4a4f4b);
 
@@ -116,20 +116,26 @@
 }
 
 /*
- * The content surfaces while the drop comes to rest. It can be used from the
- * first moment, and as these are transitions it turns round wherever it is.
+ * The content appears when the cell has grown round it; until then it would
+ * hang outside. It can be used from the first moment, and as these are
+ * transitions they turn round wherever they are.
  */
 .biome-seed__content > * {
   opacity: 1;
   translate: 0 0;
   transition:
-    opacity 420ms 470ms ease-out,
-    translate 800ms 430ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    opacity 380ms ease-out,
+    translate 760ms cubic-bezier(0.2, 0.8, 0.2, 1);
 
   @starting-style {
     opacity: 0;
     translate: 0 0.9rem;
   }
+}
+
+.biome-stage[data-surfaces='canvas'] .biome-seed__content:not([data-carried]) > * {
+  opacity: 0;
+  translate: 0 0.9rem;
 }
 
 .biome-seed[data-phase='folding'] .biome-seed__content > * {

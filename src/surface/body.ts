@@ -18,7 +18,7 @@ export interface Course {
 }
 
 /** The first stage of opening and of closing: the bud hangs at the core by a neck. */
-const BUDDING_S = 0.26
+export const BUDDING_S = 0.26
 const RETURNING_S = 0.2
 
 /**
@@ -90,6 +90,20 @@ export class Body {
   /** A short give, for a select that has no finger resting on the body. */
   nudge(): void {
     this.press.velocity += 14
+  }
+
+  /**
+   * Whether it reaches so far that nothing written on it would hang outside.
+   * @param target the same as for `step`
+   * @param margin how far the content stays away from the edge of the target, in pixels
+   */
+  carries(target: Rect, margin: number): boolean {
+    return (
+      this.left.value <= target.left + margin &&
+      this.top.value <= target.top + margin &&
+      this.right.value >= target.left + target.width - margin &&
+      this.bottom.value >= target.top + target.height - margin
+    )
   }
 
   /** Counts the time since it was opened or closed. Call it before asking for a target. */

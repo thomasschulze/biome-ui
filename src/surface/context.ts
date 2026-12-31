@@ -12,6 +12,8 @@ export interface Surface {
   target: () => Rect | null
   /** The body it comes from and is tied to while it leaves. */
   tether?: Body
+  /** Told when the body has become, or stops being, large enough to hold its content. */
+  onCarry?: (carries: boolean) => void
 }
 
 export type Backend = 'WebGPU' | 'WebGL2' | 'none'

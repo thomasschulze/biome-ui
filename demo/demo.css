@@ -30,18 +30,25 @@ header {
   justify-content: space-between;
 }
 
+/* Grenze Gotisch, for headings only: SIL Open Font License 1.1, see README. */
+h1,
+h2,
+.watering legend {
+  font-family: 'Grenze Gotisch', 'Iowan Old Style', Georgia, serif;
+}
+
 h1 {
   margin: 0;
-  font-size: clamp(1.7rem, 4vw, 2.5rem);
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-size: clamp(2.3rem, 5vw, 3.5rem);
+  font-weight: 600;
+  line-height: 1.15;
 }
 
 h2 {
   margin: 0 0 0.35rem;
-  font-size: 1.35rem;
+  font-size: 1.85rem;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.1;
 }
 
 p {
@@ -108,9 +115,9 @@ p {
 .watering legend {
   padding: 0;
   margin-bottom: 0.5rem;
-  font-size: 1.35rem;
+  font-size: 1.85rem;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.1;
 }
 
 .choice {
