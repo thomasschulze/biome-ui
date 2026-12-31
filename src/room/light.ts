@@ -11,9 +11,9 @@ const rad = Math.PI / 180
 
 /** How each film is exposed: the brightest it shows, the day, the lamp before and after "etwas wärmer", and how much the day steps back for it. */
 const GRADE = {
-  a: { cap: 1.5, day: 11, lamp: 1.5, cool: '#ffd9a8', warm: '#ff9a45', more: 1.55, dim: 0.75 },
-  b: { cap: 2.4, day: 2.1, lamp: 0.8, cool: '#fff1e0', warm: '#ffb066', more: 2.6, dim: 0.42 },
-  c: { cap: 1.8, day: 15, lamp: 1.2, cool: '#ffe6c8', warm: '#ffa04e', more: 1.7, dim: 0.75 },
+  a: { cap: 1.5, day: 11, lamp: 1.5, cool: '#ffd9a8', warm: '#ff9a45', more: 1.55, dim: 0.75, sky: '#ffffff' },
+  b: { cap: 2.4, day: 2.1, lamp: 0.8, cool: '#fff1e0', warm: '#ffb066', more: 2.6, dim: 0.42, sky: '#ffffff' },
+  c: { cap: 2.0, day: 23, lamp: 0.85, cool: '#fff0dc', warm: '#ffa04e', more: 1.9, dim: 0.6, sky: '#d6ecff' },
 } as const
 
 export interface Light {
@@ -58,7 +58,7 @@ const lightOf = (look: Look, maps: Texture[]): Light => {
   const cool = new Color(g.cool)
   const warm = new Color(g.warm)
   const lampColour = mix(uniform(cool), uniform(warm), now.warm).mul(mix(float(g.lamp), float(g.lamp * g.more), now.warm))
-  const dayGain = mix(float(g.day), float(g.day * g.dim), now.warm)
+  const dayGain = uniform(new Color(g.sky)).mul(mix(float(g.day), float(g.day * g.dim), now.warm))
   const rawDay = read(day, peaks[look].day)
   const rawLamp = read(lamp, peaks[look].lamp)
   const light: Light = {

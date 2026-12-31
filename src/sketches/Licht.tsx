@@ -4,8 +4,9 @@
  */
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
-import { AdditiveBlending, BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, MeshBasicNodeMaterial, PlaneGeometry, RingGeometry, SphereGeometry, Vector3, type Mesh } from 'three/webgpu'
+import { AdditiveBlending, MeshBasicNodeMaterial, PlaneGeometry, RingGeometry, SphereGeometry, Vector3, type Mesh } from 'three/webgpu'
 import { onWay } from '../parts/way.ts'
+import { Rain } from '../parts/Rain.tsx'
 import { printed } from '../parts/print.ts'
 import { Subtitle } from '../parts/Subtitle.tsx'
 import { mirrored } from '../parts/surface.ts'
@@ -17,7 +18,7 @@ import { Room, type Place } from '../room/Room.tsx'
 import { now } from '../story/story.ts'
 import { caustic, fbm2, noise2, T, type N } from '../tsl.ts'
 
-const { vec2, vec3, float, mix, smoothstep, attribute, positionWorld, positionLocal, normalWorld, sin, dot, normalize, cameraPosition, atan, fract, length, max, refract, reflect, uv, instanceIndex } = T
+const { vec2, vec3, float, mix, smoothstep, positionWorld, positionLocal, normalWorld, sin, dot, normalize, cameraPosition, atan, length, max, refract, reflect, uv } = T
 
 const FONT = '500 SIZE "Hanken Grotesk"'
 const value = (n: { value: unknown }) => n.value as number
@@ -36,6 +37,8 @@ const EVENTS = [
   { hour: 15.2, text: '15 Uhr\nBesprechung', r: 0.060 },
 ]
 
+const cloudy: [number, number] = [0.17, 0.09]
+
 const sun = vec3(0.14, 0.52, -0.84)
 
 /** The room seen through water, the sun and the window on its skin. */
@@ -49,13 +52,13 @@ const water = (light: Light, tint: N, normal: N = normalWorld, clear = 0.35, shi
   const edge = float(0.03).add(float(1).sub(face).pow(5).mul(0.55 * shine))
   // Water in air is mostly clear: some of the room comes straight through, some turned over.
   const bent = light.seen(normalize(vec3(out.x.clamp(-0.75, 0.62), out.y.clamp(-0.62, 0.45), out.z.abs().negate().sub(0.3))), float(0.6))
-  const straight = light.seen(normalize(v.add(n.mul(-0.12))), float(0.8))
+  const straight = light.seen(normalize(v.add(n.mul(vec3(-0.10, -0.045, 0)))), float(0.2))
   const through = mix(bent, straight, float(clear)).mul(tint)
   const around = light.seen(mirrored(reflect(v, n)), float(1))
   const h = normalize(sun.sub(v))
   const glint = max(dot(n, h), 0).pow(260).mul(9).add(max(dot(n, h), 0).pow(30).mul(0.35 * shine))
-  const inner = max(dot(n, sun.negate()), 0).pow(6).mul(0.5 * shine)
-  return mix(through.mul(float(0.80).add(face.mul(0.28))), around, edge).add(vec3(1, 0.96, 0.88).mul(glint.add(inner)))
+  const inner = max(dot(n, sun.negate()), 0).pow(6).mul(0.55 * shine)
+  return mix(through.mul(float(0.90).add(face.mul(0.22))).add(vec3(0.95, 1.0, 1.04).mul(float(1).sub(face).pow(2.5).mul(0.20).add(0.035))), around, edge).add(vec3(1, 0.96, 0.88).mul(glint.add(inner)))
 }
 
 // --- the stream ------------------------------------------------------------------------------------------------------
@@ -75,12 +78,12 @@ const Stream = ({ light }: { light: Light }) => {
     const storm = p.x.sub(SEED.x).div(0.17).pow(2).negate().exp().mul(now.rain)
     const evening = smoothstep(0.35, 1, t)
     const morning = smoothstep(-0.55, -1, t)
-    const tint = mix(mix(mix(vec3(0.93, 0.98, 1.0), vec3(1.12, 0.80, 0.52), evening), vec3(1.02, 0.95, 0.84), morning), vec3(0.42, 0.52, 0.62), storm.mul(0.8))
+    const tint = mix(mix(mix(vec3(0.93, 0.98, 1.0), vec3(1.12, 0.80, 0.52), evening), vec3(1.02, 0.95, 0.84), morning), vec3(0.62, 0.74, 0.86), storm.mul(0.7))
     const q = vec2(p.x.mul(46).sub(now.life.mul(1.3)), p.y.mul(60).add(p.z.mul(40)))
     // Rain stirs the skin of the stream under the cloud.
     const strength = float(0.10).add(storm.mul(0.5))
     const ripple = vec2(noise2(q), noise2(q.add(31))).sub(0.5).mul(strength)
-    m.colorNode = vec3(water(light, tint, normalWorld.add(vec3(ripple.x, ripple.y, 0)), 0.94, 0.35))
+    m.colorNode = vec3(water(light, tint, normalWorld.add(vec3(ripple.x, ripple.y, 0)), 1, 0.55))
     return { tube: new Tubes(1, 300, 28), material: m }
   }, [light])
   useFrame(() => {
@@ -107,9 +110,17 @@ const Stream = ({ light }: { light: Light }) => {
 
 const ball = new SphereGeometry(1, 64, 48)
 
-/** The assistant at rest: one drop that breathes. */
+/** Droplets that leave the large one and come back: speed, distance, size. */
+const companions = [
+  [0.9, 0.105, 0.0125],
+  [-0.62, 0.135, 0.0085],
+  [1.35, 0.088, 0.006],
+] as const
+
+/** The assistant at rest: one drop that breathes, with a few that keep it company. */
 const Drop = ({ light }: { light: Light }) => {
   const mesh = useRef<Mesh>(null)
+  const small = useRef<(Mesh | null)[]>([])
   const material = useMemo(() => {
     const m = new MeshBasicNodeMaterial()
     const q = positionLocal.xy.mul(2.2).add(now.life.mul(0.4))
@@ -119,12 +130,26 @@ const Drop = ({ light }: { light: Light }) => {
   useFrame(() => {
     if (!mesh.current) return
     const life = value(now.life)
-    const s = 0.043 * (1 - Math.min(1, Math.max(0, value(now.day) * 14)) * 0.35)
-    mesh.current.position.set(SEED.x + 0.01 * Math.sin(life * 0.6), HEIGHT + 0.012 * Math.sin(life * 0.9), DEPTH)
-    mesh.current.scale.set(s * (1 + 0.05 * Math.sin(life * 1.9)), s * (1 - 0.05 * Math.sin(life * 1.9)), s)
+    const s = 0.058 * (1 - Math.min(1, Math.max(0, value(now.day) * 14)) * 0.35)
+    mesh.current.position.set(SEED.x + 0.025 * Math.sin(life * 0.6), HEIGHT + 0.02 * Math.sin(life * 0.9), DEPTH)
+    mesh.current.scale.set(s * (1 + 0.09 * Math.sin(life * 1.9)), s * (1 - 0.09 * Math.sin(life * 1.9)), s)
     mesh.current.visible = value(now.day) < 0.5
+    const home = mesh.current.position
+    const alone = Math.max(0.0001, 1 - Math.max(0, value(now.day)) * 5)
+    companions.forEach(([speed, far, size], i) => {
+      const a = life * speed + i * 2.1
+      small.current[i]?.position.set(home.x + Math.cos(a) * far, home.y + Math.sin(a) * far * 0.42 + Math.sin(a * 2.3) * 0.01, home.z + Math.sin(a) * far * 0.7)
+      small.current[i]?.scale.setScalar(size * alone)
+    })
   })
-  return <mesh ref={mesh} geometry={ball} material={material} frustumCulled={false} />
+  return (
+    <>
+      <mesh ref={mesh} geometry={ball} material={material} frustumCulled={false} />
+      {companions.map((_, i) => (
+        <mesh key={i} ref={(o) => void (small.current[i] = o)} geometry={ball} material={material} frustumCulled={false} />
+      ))}
+    </>
+  )
 }
 
 // --- the weather over it -------------------------------------------------------------------------------------------------
@@ -152,35 +177,6 @@ const Cloud = () => {
   const mesh = useRef<Mesh>(null)
   useFrame(({ camera }) => mesh.current?.quaternion.copy(camera.quaternion))
   return <mesh ref={mesh} geometry={plane} material={m} position={[SEED.x, HEIGHT + 0.30, DEPTH]} renderOrder={6} />
-}
-
-const Rain = () => {
-  const { g, m } = useMemo(() => {
-    const count = 130
-    const g = new InstancedBufferGeometry()
-    const thread = new PlaneGeometry(0.0021, 1)
-    g.index = thread.index
-    g.setAttribute('position', thread.attributes.position as BufferAttribute)
-    g.setAttribute('uv', thread.attributes.uv as BufferAttribute)
-    const seed = new Float32Array(count * 4)
-    for (let i = 0; i < count; i++) {
-      const f = (k: number) => (((Math.sin(i * k) * 43758.5453) % 1) + 1) % 1
-      seed.set([(f(12.9) + f(78.2) - 1) * 0.17, (f(39.4) - 0.5) * 0.09, f(93.9), 0.7 + f(27.1) * 0.6], i * 4)
-    }
-    g.setAttribute('seed', new InstancedBufferAttribute(seed, 4))
-    g.instanceCount = count
-    const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
-    const s = attribute('seed', 'vec4')
-    const fall = fract(s.z.add(now.life.mul(1.15).mul(s.w)))
-    const long = float(0.055)
-    const top = HEIGHT + 0.245
-    m.positionNode = vec3(positionLocal.x.add(s.x).add(SEED.x), positionLocal.y.mul(long).add(top).sub(fall.mul(fall.mul(0.4).add(0.6)).mul(0.23)), s.y.add(DEPTH))
-    // A thread of water is bright on one side and dark on the other.
-    m.colorNode = vec3(mix(vec3(0.16, 0.20, 0.25), vec3(1.5), smoothstep(0.35, 0.65, uv().x)))
-    m.opacityNode = smoothstep(0, 0.4, uv().y).mul(smoothstep(1, 0.7, uv().y)).mul(now.rain).mul(0.8).mul(smoothstep(0, 0.08, fall)).add(instanceIndex.toFloat().mul(0))
-    return { g, m }
-  }, [])
-  return <mesh geometry={g} material={m} frustumCulled={false} renderOrder={5} />
 }
 
 /** Noon: the sun gathered in one point over the stream. */
@@ -230,7 +226,7 @@ const glow = ({ p }: Place): N => {
   const net = caustic(p.xz.mul(26), now.life.mul(2.2)).toVar()
   // At rest a small patch of moving light under the drop.
   const own = vec2(p.x.sub(SEED.x), p.z.sub(LINE)).length()
-  const patch = own.div(0.085).pow(2).negate().exp().mul(net.mul(1.6).add(0.25)).mul(float(1).sub(reach.mul(0.7)))
+  const patch = own.div(0.12).pow(2).negate().exp().mul(net.mul(3.6).add(0.7)).mul(float(1).sub(reach.mul(0.7)))
   const inX = smoothstep(reach.mul(HALF), reach.mul(HALF - 0.12), p.x.abs())
   const wobble = sin(p.x.mul(16).add(now.life.mul(0.9))).mul(0.007).add(sin(p.x.mul(37).sub(now.life.mul(1.3))).mul(0.003))
   const line = p.z.sub(LINE).add(wobble).div(0.0085).pow(2).negate().exp().mul(1.7).add(p.z.sub(LINE).div(0.04).pow(2).negate().exp().mul(net).mul(0.9)).mul(inX).mul(reach)
@@ -318,7 +314,7 @@ const Licht = () => {
       <Drop light={light} />
       <Stream light={light} />
       <Cloud />
-      <Rain />
+      <Rain x={SEED.x} z={DEPTH} top={HEIGHT + 0.245} fall={0.23} wide={cloudy} count={130} />
       <Noon />
       <Bow light={light} />
       <Leave light={light} />

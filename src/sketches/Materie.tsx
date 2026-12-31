@@ -6,6 +6,7 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import { LatheGeometry, MeshBasicNodeMaterial, PlaneGeometry, SphereGeometry, Vector2, type Mesh } from 'three/webgpu'
 import { onWay } from '../parts/way.ts'
+import { Rain } from '../parts/Rain.tsx'
 import { printed } from '../parts/print.ts'
 import { lit, mirrored } from '../parts/surface.ts'
 import { directionTo, useLight, type Light } from '../room/light.ts'
@@ -20,6 +21,8 @@ const FONT = '400 SIZE Marcellus'
 const value = (n: { value: unknown }) => n.value as number
 const xOf = (hour: number) => ((hour - 14) / 6) * 0.68
 const RAIN = { x: xOf(15.3), z: -1.60 }
+
+const hollow: [number, number] = [0.105, 0.15]
 
 const EVENTS = [
   { hour: 9.5, text: '9:30\nZahnarzt' },
@@ -49,7 +52,7 @@ const land: N = Fn(([q]: N[]) => {
   const d = length(vec2(x.sub(RAIN.x), z.sub(RAIN.z).mul(1.15)))
   const bowl = bump(d.sub(0.155), 0.045).mul(0.040).mul(float(1).add(folds.mul(0.6))).mul(now.rain)
   const inside = smoothstep(0.15, 0.09, d).mul(now.rain)
-  const rest = bump(from, 0.05).mul(0.007).mul(sin(now.life.mul(1.5)).mul(0.35).add(0.75)).mul(float(1).sub(reach.min(1)))
+  const rest = bump(from, 0.062).mul(0.021).add(bump(from.sub(fract(now.life.mul(0.28)).mul(0.24)), 0.016).mul(0.0055).mul(float(1).sub(fract(now.life.mul(0.28))))).mul(sin(now.life.mul(1.5)).mul(0.35).add(0.75)).mul(float(1).sub(reach.min(1)))
   let h: N = hills.mul(float(1).sub(inside.mul(0.95))).add(bowl).mul(edge).mul(swell)
   // The path of the person: a groove that leads out of the hollow.
   const groove = bump(z.add(1.475), 0.012).mul(smoothstep(-0.01, 0.02, x.sub(leaveX))).mul(smoothstep(0.02, 0, x.sub(RAIN.x)))
@@ -106,14 +109,14 @@ const Table = ({ light }: { light: Light }) => {
       const year = h.add(warp).div(0.0058)
       const line = smoothstep(0.30, 0.02, fract(year).sub(0.5).abs()).mul(smoothstep(0.002, 0.008, h))
       const tone = hash21(vec2(floor(year), 3)).mul(0.5).add(0.72)
-      let wood: N = c.mul(vec3(1.16, 0.95, 0.76)).mul(mix(float(1), tone, smoothstep(0.002, 0.01, h))).mul(float(1).sub(line.mul(0.5)))
+      let wood: N = c.mul(vec3(1.22, 1.02, 0.80)).mul(mix(float(1), tone, smoothstep(0.002, 0.01, h))).mul(float(1).sub(line.mul(0.5)))
       // The knot: rings that turn slowly, as an eye that is only half open.
       const k = q.sub(vec2(RAIN.x, RAIN.z))
       const r = length(k.mul(vec2(1, 1.25))).add(noise2(k.mul(30)).mul(0.006)).add(sin(atan(k.y, k.x).mul(3).add(now.life.mul(0.25))).mul(0.003))
-      const rings = sin(r.mul(520).sub(now.life.mul(0.9))).mul(0.5).add(0.5)
-      const knot = smoothstep(0.105, 0.03, r).mul(float(1).sub(reach.mul(0.9)))
-      wood = wood.mul(float(1).sub(knot.mul(rings.mul(0.55).add(0.16)))).mul(float(1).sub(smoothstep(0.019, 0.013, r).mul(0.75).mul(float(1).sub(reach))))
-      wood = wood.add(vec3(1.0, 0.45, 0.13).mul(bump(r.sub(0.0165), 0.0022)).mul(float(1).sub(reach)).mul(sin(now.life.mul(1.5)).mul(0.2).add(0.5)))
+      const rings = sin(r.mul(390).sub(now.life.mul(1.1))).mul(0.5).add(0.5)
+      const knot = smoothstep(0.150, 0.03, r).mul(float(1).sub(reach.mul(0.9)))
+      wood = wood.mul(float(1).sub(knot.mul(rings.mul(0.55).add(0.16)))).mul(float(1).sub(smoothstep(0.026, 0.018, r).mul(0.85).mul(float(1).sub(reach))))
+      wood = wood.add(vec3(1.0, 0.45, 0.13).mul(bump(r.sub(0.0225), 0.0032)).mul(float(1).sub(reach)).mul(sin(now.life.mul(1.5)).mul(0.45).add(1.0)))
       // Wet wood is dark and mirrors the window.
       const d = length(vec2(q.x.sub(RAIN.x), q.y.sub(RAIN.z).mul(1.15))).add(fbm2(q.mul(22)).mul(0.05))
       const wet = smoothstep(0.255, 0.15, d).mul(now.rain).toVar()
@@ -170,11 +173,11 @@ const Pool = ({ light }: { light: Light }) => {
       slope = slope.add(d.div(r).mul(ring))
     }
     const v = normalize(positionWorld.sub(cameraPosition))
-    const n = normalize(vec3(slope.x.mul(0.45), 1, slope.y.mul(0.45)))
+    const n = normalize(vec3(slope.x.mul(0.8), 1, slope.y.mul(0.8)))
     const back = reflect(v, n)
     const sky = light.seen(normalize(vec3(back.x, back.y.abs().mul(0.75), back.z)), float(1.5))
     const face = max(dot(n, v.negate()), 0)
-    m.colorNode = vec3(vec3(0.010, 0.012, 0.014).add(sky.mul(float(0.16).add(float(1).sub(face).pow(3).mul(0.95)))))
+    m.colorNode = vec3(vec3(0.010, 0.012, 0.014).add(sky.mul(float(0.34).add(float(1).sub(face).pow(3).mul(0.95)))))
     m.opacityNode = now.rain.mul(0.94).mul(smoothstep(0.142, 0.128, length(q.mul(vec2(1, 1.15)))))
     return { g, m }
   }, [light])
@@ -300,6 +303,7 @@ const Materie = () => {
       <Room look="c" shade={shade} glow={glow} without={without} />
       <Table light={light} />
       <Pool light={light} />
+      <Rain x={RAIN.x} z={RAIN.z + 0.01} top={TABLE.y + 0.205} fall={0.19} wide={hollow} count={95} strength={0.7} />
       <Stones light={light} />
       <Shade light={light} />
       <Floor light={light} />

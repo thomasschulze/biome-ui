@@ -17,7 +17,7 @@ const STOCK = {
   // Teal shadows, amber lights, heavy grain, dark corners.
   a: { exposure: 1.0, lift: [0.0, 0.010, 0.012], gain: [1.04, 1.0, 0.92], contrast: 1.12, saturation: 0.95, grain: 0.055, corner: 0.75, bloom: 0.55, threshold: 0.9 },
   b: { exposure: 1.0, lift: [0.006, 0.007, 0.009], gain: [1.0, 1.0, 1.0], contrast: 1.0, saturation: 1.0, grain: 0.012, corner: 0.18, bloom: 0.18, threshold: 1.3 },
-  c: { exposure: 1.0, lift: [0.006, 0.003, 0.0], gain: [1.03, 1.0, 0.94], contrast: 1.05, saturation: 0.95, grain: 0.025, corner: 0.45, bloom: 0.28, threshold: 1.1 },
+  c: { exposure: 1.05, lift: [0.005, 0.004, 0.004], gain: [1.0, 1.0, 1.0], contrast: 1.06, saturation: 0.88, grain: 0.025, corner: 0.45, bloom: 0.28, threshold: 1.1 },
 } as const
 
 export const Film = ({ look }: { look: Look }) => {

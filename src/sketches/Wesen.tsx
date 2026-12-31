@@ -213,7 +213,7 @@ const fanAt = (u: number, r: number, open: number, life: number, out: Vector3): 
 const shareOf = (hour: number) => (hour - HOURS[0]) / (HOURS[1] - HOURS[0])
 
 const fanMaterial = (light: Light) => {
-  const m = new MeshBasicNodeMaterial({ side: 2 })
+  const m = new MeshBasicNodeMaterial({ side: 2, transparent: true })
   const at = attribute('at', 'vec2')
   const u = at.x
   const r = at.y
@@ -279,7 +279,13 @@ const fanMaterial = (light: Light) => {
   c = c.add(vec3(0.55, 0.85, 1.05).mul(falling).mul(1.3))
   c = c.mul(float(1).sub(rib.mul(0.35)))
   // The rim glows where the skin ends.
-  c = c.add(mix(amber, vec3(0.35, 0.7, 0.95), storm).mul(smoothstep(0.965, 1, r)).mul(0.55).mul(shown))
+  c = c.add(mix(amber, vec3(0.35, 0.7, 0.95), storm).mul(smoothstep(0.86, 0.97, r)).mul(0.16).mul(shown))
+  // Lamp light comes from the left and dies away over the skin; the air of the room lies over it.
+  c = c.mul(mix(float(1.12), float(0.72), smoothstep(-0.5, 0.5, p.x.sub(HOME.x))))
+  c = mix(c, light.seen(directionTo(p), float(5)), float(0.16))
+  // The rim is thin, frayed skin that ends in the air.
+  const fray = noise2(vec2(u.mul(210), r.mul(30))).mul(0.6).add(noise2(vec2(u.mul(70), r.mul(9))).mul(0.4))
+  m.opacityNode = smoothstep(1.0, 0.90, r.add(fray.sub(0.5).mul(0.10))).mul(smoothstep(1.0, 0.965, r))
   c = c.mul(mix(float(0.35), float(1), smoothstep(0.0, 0.25, r)))
   m.colorNode = vec3(c)
   return m
@@ -319,7 +325,7 @@ const Fan = ({ light }: { light: Light }) => {
   })
   return (
     <>
-      <mesh geometry={skin} material={m} frustumCulled={false} />
+      <mesh geometry={skin} material={m} frustumCulled={false} renderOrder={1} />
       <mesh geometry={ribs.geometry} material={mr} frustumCulled={false} />
     </>
   )
@@ -376,7 +382,7 @@ const Event = ({ light, hour, text, r, size }: { light: Light } & (typeof EVENTS
           fanAt(u, 1, value(now.day), value(now.life), mesh.position)
           const a = (u * 2 - 1) * SPREAD
           mesh.position.x += Math.sin(a) * 0.115
-          mesh.position.y += Math.cos(a) * 0.075
+          mesh.position.y += Math.cos(a) * 0.088
         }}
       />
     </>
@@ -496,7 +502,11 @@ const glow = ({ p }: Place): N => {
   const table = smoothstep(0.06, 0.02, p.y.sub(TABLE.y).abs())
   const d = length(vec2(p.x.sub(HOME.x), p.z.sub(HOME.z).sub(0.12)))
   const lens = amber.mul(float(0.012).div(d.mul(d).add(0.012))).mul(0.5).mul(table)
-  return path.add(lens)
+  // The open fan colours the table in front of it.
+  const x = p.x.sub(HOME.x)
+  const fan = mix(mix(vec3(0.9, 0.45, 0.14), vec3(0.10, 0.30, 0.55).mul(now.rain).add(vec3(0.5, 0.2, 0.08)), smoothstep(0.0, 0.14, x)), vec3(0.55, 0.10, 0.06), smoothstep(0.2, 0.42, x))
+  const spill = fan.mul(x.div(0.42).pow(2).negate().exp()).mul(p.z.sub(HOME.z).sub(0.02).div(0.30).pow(2).negate().exp()).mul(now.day.clamp(0, 1)).mul(1.1).mul(table)
+  return path.add(lens).add(spill)
 }
 
 const Wesen = () => {

@@ -8,12 +8,14 @@ import { createRoot } from 'react-dom/client'
 import { advance } from '@react-three/fiber'
 import { film } from '../src/parts/Film.tsx'
 import { Sketch } from '../src/Sketch.tsx'
-import type { Look } from '../src/story/story.ts'
+import { now, type Look } from '../src/story/story.ts'
 
 declare global {
   interface Window {
     /** Draws the moment `t` and returns it as a picture. For scripts/film.ts. */
     shoot?: (t: number, type?: string) => string
+    /** Where the story is, in seconds. For scripts/live.ts. */
+    story?: () => number
   }
 }
 
@@ -35,6 +37,7 @@ const App = () => {
   return <Sketch look={look} filmed={filmed} forceWebGL={filmed || query.get('renderer') === 'webgl'} />
 }
 
+window.story = () => now.time.value as number
 if (filmed) {
   film.time = 0
   window.shoot = (t, type = 'image/jpeg') => {
