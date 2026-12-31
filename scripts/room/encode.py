@@ -31,7 +31,9 @@ def save(a, name, q):
 
 
 os.makedirs(OUT, exist_ok=True)
-info = {}
+PEAKS = f'{OUT}/../../src/room/light.json'
+# Looks that are not in the folder keep the pictures and peaks they have.
+info = json.load(open(PEAKS)) if not PREVIEW and os.path.exists(PEAKS) else {}
 for look in 'abc':
     if not os.path.exists(f'{SRC}/{look}_day.exr'):
         continue
@@ -52,4 +54,4 @@ for look in 'abc':
     small = Image.fromarray((np.clip(albedo, 0, 1) ** (1 / 2.2) * 255).astype('u1'))
     small.save(f'{OUT}/{look}_albedo.webp', quality=82, method=6)
 if not PREVIEW:
-    json.dump(info, open(f'{OUT}/../../src/room/light.json', 'w'))
+    json.dump(info, open(PEAKS, 'w'))
