@@ -100,8 +100,8 @@ export const App = () => {
             {news}
           </p>
         </div>
+        {timing && <FrameTime />}
       </main>
-      {timing && <FrameTime />}
     </BiomeStage>
   )
 }
