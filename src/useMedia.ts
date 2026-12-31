@@ -13,3 +13,29 @@ export const useMedia = (query: string): boolean =>
     () => matchMedia(query).matches,
     () => false,
   )
+
+const followRatio = (changed: () => void) => {
+  const stop = new AbortController()
+  const { signal } = stop
+  window.addEventListener('resize', changed, { signal })
+  // Without a resize only a query for the present ratio tells of a change, so it is asked anew each time.
+  const ask = () =>
+    matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener(
+      'change',
+      () => {
+        ask()
+        changed()
+      },
+      { signal, once: true },
+    )
+  ask()
+  return () => stop.abort()
+}
+
+/** Follows the window to another screen, and the zoom of the browser. */
+export const usePixelRatio = (): number =>
+  useSyncExternalStore(
+    followRatio,
+    () => devicePixelRatio,
+    () => 1,
+  )

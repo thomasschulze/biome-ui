@@ -1,10 +1,12 @@
 import { Canvas } from '@react-three/fiber'
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { LinearSRGBColorSpace, NoToneMapping } from 'three/webgpu'
-import { useMedia } from '../useMedia.ts'
+import { MAX_BODIES } from '../look/field.ts'
+import { useMedia, usePixelRatio } from '../useMedia.ts'
 import { StageContext, type Backend, type Stage, type Surface } from './context.ts'
+import type { Rect } from './body.ts'
 import type { Light } from '../look/palette.ts'
-import type { Quality } from './quality.ts'
+import { pixelRatio, type Quality } from './quality.ts'
 import { Scene } from './Scene.tsx'
 
 /** If the canvas fails, the page goes on with the surfaces drawn in CSS. */
@@ -40,7 +42,9 @@ export const BiomeStage = ({ light = 'daylight', forceWebGL = false, quality = '
   const [level, setLevel] = useState<Quality>('high')
   const still = useMedia('(prefers-reduced-motion: reduce)')
   const plain = useMedia('(forced-colors: active)')
+  const device = usePixelRatio()
   const root = useRef<HTMLDivElement>(null)
+  const content = useRef<HTMLDivElement>(null)
   const wakeRef = useRef<() => void>(() => {})
 
   const wake = useCallback(() => wakeRef.current(), [])
@@ -49,26 +53,43 @@ export const BiomeStage = ({ light = 'daylight', forceWebGL = false, quality = '
     setSurfaces((all) => [...all, surface])
     return () => setSurfaces((all) => all.filter((s) => s !== surface))
   }, [])
-  const onPainted = useCallback(() => setPainted(true), [])
   const onFail = useCallback(() => {
     setPainted(false)
     setBackend('none')
   }, [])
 
-  // Layout can change without React knowing, for example when a font arrives.
+  // While the picture stands still, somebody has to notice that the HTML has moved: a page can
+  // scroll, grow or get its font without React knowing, and no observer tells about places.
   useEffect(() => {
-    if (!still || !root.current) return
-    const watch = new ResizeObserver(wake)
-    watch.observe(root.current)
-    for (const s of surfaces) {
-      const el = s.anchor()
-      if (el) watch.observe(el)
-    }
-    return () => watch.disconnect()
+    if (!still) return
+    let last = ''
+    let request = requestAnimationFrame(function look() {
+      const stage = root.current?.getBoundingClientRect()
+      // Seen from the stage, so that scrolling the whole page costs nothing.
+      const place = (r: Rect | null | undefined) => r && stage && [r.left - stage.left, r.top - stage.top, r.width, r.height].map(Math.round).join()
+      const now = [`${stage?.width} ${stage?.height}`, ...surfaces.flatMap((s) => [place(s.anchor()?.getBoundingClientRect()), place(s.target())])].join(';')
+      if (now !== last) wake()
+      last = now
+      request = requestAnimationFrame(look)
+    })
+    return () => cancelAnimationFrame(request)
   }, [still, surfaces, wake])
 
-  const stage = useMemo<Stage>(() => ({ add, wake, backend, quality: level, still }), [add, wake, backend, level, still])
+  const overflow = surfaces.length > MAX_BODIES
+  useEffect(() => {
+    if (overflow) console.warn(`biome-ui: a stage draws ${MAX_BODIES} bodies (a Seed has two), the others get their plainer CSS look`)
+  }, [overflow])
+
+  const aim = useCallback((el: HTMLElement) => {
+    if (!content.current) return
+    const from = content.current.getBoundingClientRect()
+    const to = el.getBoundingClientRect()
+    content.current.style.transformOrigin = `${to.left + to.width / 2 - from.left}px ${to.top - from.top}px`
+  }, [])
+
   const drawn = painted && !plain
+  const isDrawn = useCallback((id: string) => drawn && surfaces.findIndex((s) => s.id === id) < MAX_BODIES, [drawn, surfaces])
+  const stage = useMemo<Stage>(() => ({ add, wake, isDrawn, aim, backend, quality: level, still }), [add, wake, isDrawn, aim, backend, level, still])
 
   return (
     <StageContext value={stage}>
@@ -77,6 +98,9 @@ export const BiomeStage = ({ light = 'daylight', forceWebGL = false, quality = '
           <div className="biome-stage__canvas" aria-hidden="true">
             <Shelter onFail={onFail}>
               <Canvas
+                // Another renderer needs another canvas.
+                key={forceWebGL ? 'webgl' : 'any'}
+                dpr={pixelRatio(quality === 'auto' ? level : quality, device)}
                 orthographic
                 camera={{ position: [0, 0, 100], zoom: 1, near: 1, far: 200 }}
                 frameloop={still ? 'demand' : 'always'}
@@ -97,12 +121,12 @@ export const BiomeStage = ({ light = 'daylight', forceWebGL = false, quality = '
                   }
                 }}
               >
-                <Scene surfaces={surfaces} light={light} still={still} quality={quality} onPainted={onPainted} onWake={onWake} onQuality={setLevel} />
+                <Scene surfaces={surfaces} light={light} still={still} quality={quality} onPainted={setPainted} onWake={onWake} onQuality={setLevel} />
               </Canvas>
             </Shelter>
           </div>
         )}
-        <div className="biome-stage__content">{children}</div>
+        <div ref={content} className="biome-stage__content">{children}</div>
       </div>
     </StageContext>
   )

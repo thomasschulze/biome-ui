@@ -50,7 +50,9 @@
 
 /* The camera moves in on an open seed. The surfaces follow, as they are measured from the HTML. */
 .biome-stage__content {
-  transition: scale 900ms cubic-bezier(0.35, 0, 0.15, 1);
+  transition:
+    scale 900ms cubic-bezier(0.35, 0, 0.15, 1),
+    transform-origin 900ms cubic-bezier(0.35, 0, 0.15, 1);
 }
 
 .biome-stage__content:has(.biome-seed[data-phase='open']) {
@@ -133,7 +135,7 @@
   }
 }
 
-.biome-stage[data-surfaces='canvas'] .biome-seed__content:not([data-carried]) > * {
+.biome-seed[data-surface='canvas'] .biome-seed__content:not([data-carried]) > * {
   opacity: 0;
   translate: 0 0.9rem;
 }
@@ -245,33 +247,36 @@
   .biome-stage *::before {
     transition: none !important;
   }
+
+  /* The camera stays where it is. */
+  .biome-stage__content:has(.biome-seed[data-phase='open']) {
+    scale: none;
+  }
 }
 
 /* The canvas draws the focus ring along the outline of the body. */
-.biome-stage[data-surfaces='canvas'] :is(.biome-membrane__control, .biome-seed__core):focus-visible {
+[data-surface='canvas'] > :is(.biome-membrane__control, .biome-seed__core):focus-visible {
   outline: none;
 }
 
-/* Without a canvas CSS draws a plainer version of everything. */
-.biome-stage[data-surfaces='css'] {
-  .biome-membrane,
-  .biome-seed__content {
-    border-radius: 5.5rem;
-    background: var(--biome-cell);
-  }
+/* What the canvas does not draw gets a plainer version of itself. */
+.biome-membrane[data-surface='css'],
+.biome-seed[data-surface='css'] > .biome-seed__content {
+  border-radius: 5.5rem;
+  background: var(--biome-cell);
+}
 
-  .biome-membrane:has([aria-pressed='true']) {
-    box-shadow: inset -0.7rem 0 0 -0.1rem var(--biome-pod);
-  }
+.biome-membrane[data-surface='css']:has(> [aria-pressed='true']) {
+  box-shadow: inset -0.7rem 0 0 -0.1rem var(--biome-core);
+}
 
-  .biome-seed__core {
-    background: var(--biome-pod);
-  }
+.biome-seed[data-surface='css'] > .biome-seed__core {
+  background: var(--biome-pod);
+}
 
-  :is(.biome-membrane__control, .biome-seed__core):focus-visible {
-    outline: 3px solid var(--biome-ring);
-    outline-offset: 4px;
-  }
+[data-surface='css'] > :is(.biome-membrane__control, .biome-seed__core):focus-visible {
+  outline: 3px solid var(--biome-ring);
+  outline-offset: 4px;
 }
 
 @media (forced-colors: active) {

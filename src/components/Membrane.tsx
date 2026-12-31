@@ -21,7 +21,7 @@ export interface MembraneProps {
 /** A surface that shapes itself around its content and leans towards attention. */
 export const Membrane = ({ label, onSelect, onDismiss, onIntent, selected = false, className = '', children }: MembraneProps) => {
   const id = useId()
-  const { add, wake } = useStage()
+  const { add, wake, isDrawn } = useStage()
   const root = useRef<HTMLDivElement>(null)
   const control = useRef<HTMLButtonElement>(null)
   const [body] = useState(() => new Body('cell', grainOf(label)))
@@ -42,12 +42,14 @@ export const Membrane = ({ label, onSelect, onDismiss, onIntent, selected = fals
     onIntent: (intent) => {
       onIntent?.(intent)
       if (intent.type === 'select') onSelect?.()
-      if (intent.type === 'dismiss') onDismiss?.()
+      if (intent.type !== 'dismiss' || !onDismiss) return false
+      onDismiss()
+      return true
     },
   })
 
   return (
-    <div ref={root} role="group" aria-label={label} className={`biome-membrane ${className}`}>
+    <div ref={root} role="group" aria-label={label} className={`biome-membrane ${className}`} data-surface={isDrawn(id) ? 'canvas' : 'css'}>
       {onSelect && <button ref={control} type="button" className="biome-membrane__control" aria-label={label} aria-pressed={selected} />}
       <div className="biome-membrane__content">{children}</div>
     </div>

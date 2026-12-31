@@ -22,6 +22,10 @@ export interface Stage {
   add: (surface: Surface) => () => void
   /** Asks for a new picture. Needed only while the picture stands still, for `prefers-reduced-motion`. */
   wake: () => void
+  /** Whether the canvas draws this surface. If not, CSS does. */
+  isDrawn: (id: string) => boolean
+  /** What the camera moves in on, so that it stays in its place while the rest gives way. */
+  aim: (el: HTMLElement) => void
   backend: Backend
   quality: Quality
   still: boolean

@@ -7,7 +7,7 @@ import { BUDDING_S } from './body.ts'
 import { advance, motion, snap, spring } from '../motion/spring.ts'
 import type { Surface } from './context.ts'
 import { currentAt } from './current.ts'
-import { Governor, pixelRatio, type Quality } from './quality.ts'
+import { Governor, type Quality } from './quality.ts'
 
 /** One long pause, such as a hidden tab, must not show as a jump. */
 const LONGEST_S = 0.1
@@ -28,7 +28,8 @@ export interface SceneProps {
   light: Light
   still: boolean
   quality: Quality | 'auto'
-  onPainted: () => void
+  /** Told when its picture is on the screen, and when it is gone. */
+  onPainted: (painted: boolean) => void
   onWake: (wake: () => void) => void
   onQuality: (quality: Quality) => void
 }
@@ -37,7 +38,6 @@ export const Scene = ({ surfaces, light, still, quality, onPainted, onWake, onQu
   const organism = useMemo(() => createOrganism(), [])
   const size = useThree((s) => s.size)
   const invalidate = useThree((s) => s.invalidate)
-  const setDpr = useThree((s) => s.setDpr)
   const dusk = useRef(spring(light === 'dusk' ? 1 : 0))
   const dive = useRef(spring(0))
   const time = useRef(STILL_TIME)
@@ -49,16 +49,12 @@ export const Scene = ({ surfaces, light, still, quality, onPainted, onWake, onQu
   useEffect(() => () => organism.dispose(), [organism])
 
   useEffect(() => {
-    const level = quality === 'auto' ? governor.current.quality : quality
-    setDpr(pixelRatio(level, devicePixelRatio))
-    onQuality(level)
-  }, [quality, setDpr, onQuality])
+    onQuality(quality === 'auto' ? governor.current.quality : quality)
+  }, [quality, onQuality])
+  useEffect(() => () => onPainted(false), [onPainted])
 
   useFrame(({ renderer }, delta) => {
-    if (quality === 'auto' && !still && governor.current.note(delta * 1000)) {
-      setDpr(pixelRatio(governor.current.quality, devicePixelRatio))
-      onQuality(governor.current.quality)
-    }
+    if (quality === 'auto' && !still && governor.current.note(delta * 1000)) onQuality(governor.current.quality)
     const { uniforms: u, field } = organism
     const dt = Math.min(delta, LONGEST_S)
     const sunset = light === 'dusk' ? 1 : 0
@@ -119,7 +115,7 @@ export const Scene = ({ surfaces, light, still, quality, onPainted, onWake, onQu
     u.quality.value = levels[quality === 'auto' ? governor.current.quality : quality]
 
     // The second frame proves that the first one was drawn.
-    if (count > 0 && frames.current < 2 && ++frames.current === 2) onPainted()
+    if (frames.current < 2 && ++frames.current === 2) onPainted(true)
     else if (frames.current < 2) invalidate()
   })
 

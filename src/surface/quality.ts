@@ -6,9 +6,12 @@ const steps: readonly Quality[] = ['high', 'medium', 'low']
 export const pixelRatio = (quality: Quality, device: number): number =>
   ({ high: Math.min(device, 1.5), medium: Math.min(device, 1), low: Math.min(device, 1) * 0.7 })[quality]
 
-/** Slower than this, in milliseconds, a frame misses 60 a second by more than chance. */
-const SLOW_MS = 20
+/** Slower than this, in milliseconds, a frame is late. A healthy screen of 50 Hz takes 20, and some more by chance. */
+const SLOW_MS = 22
+/** A verdict takes this many frames, or fewer when they already took this long. */
 const WATCHED_FRAMES = 45
+const WATCHED_MS = 1500
+const FEWEST_FRAMES = 10
 
 /**
  * Steps the quality down when frames get slow. It never steps up again: a
@@ -18,6 +21,7 @@ export class Governor {
   quality: Quality = 'high'
   private slow = 0
   private seen = 0
+  private watched = 0
   /** Frames to let pass while shaders are compiled. */
   private pause = 30
 
@@ -30,10 +34,11 @@ export class Governor {
       return false
     }
     this.seen++
+    this.watched += ms
     if (ms > SLOW_MS) this.slow++
-    if (this.seen < WATCHED_FRAMES) return false
+    if (this.seen < WATCHED_FRAMES && (this.watched < WATCHED_MS || this.seen < FEWEST_FRAMES)) return false
     const tooSlow = this.slow > this.seen / 2
-    this.seen = this.slow = 0
+    this.seen = this.slow = this.watched = 0
     const next = steps[steps.indexOf(this.quality) + 1]
     if (!tooSlow || !next) return false
     this.quality = next

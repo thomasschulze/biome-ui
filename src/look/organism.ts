@@ -210,7 +210,7 @@ export const createOrganism = () => {
       const lane = x.div(15).add(sin(p.y.mul(0.05).add(floor(x.div(15)).mul(2))).mul(0.12))
       const own = hash(floor(lane).add(500))
       const torn = smoothstep(line.w.mul(1.5).sub(own.mul(0.5)), line.w.mul(1.5).sub(own.mul(0.5)).add(0.12), abs(up))
-      const thin = up.mul(up).mul(0.17).add(0.05).mul(line.w.mul(-0.5).add(1))
+      const thin = up.mul(up).mul(0.26).add(0.09).mul(line.w.mul(-0.5).add(1))
       const wet = smoothstep(thin.add(0.06), thin, abs(fract(lane).sub(0.5))).mul(smoothstep(1.7, 1.3, abs(up))).mul(smoothstep(74, 60, abs(x))).mul(torn)
       ground.assign(mix(ground, mix(colour('shell'), colour('sheen'), smoothstep(0.1, 0, abs(fract(lane).sub(0.46))).mul(0.6)), wet.mul(0.9)))
     })

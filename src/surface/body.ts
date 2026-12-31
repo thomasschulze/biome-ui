@@ -18,7 +18,7 @@ export interface Course {
 }
 
 /** The first stage of opening and of closing: the bud hangs at the core by a neck. */
-export const BUDDING_S = 0.26
+export const BUDDING_S = 0.32
 const RETURNING_S = 0.2
 
 /**
@@ -65,7 +65,7 @@ export class Body {
   readonly press = spring(0)
   readonly ring = spring(0)
   readonly selected = spring(0)
-  /** 0 is clear water, 1 is dense wax. */
+  /** 0 is clear resin, 1 is the dense shell of a pod. */
   readonly wax: Spring
   /** Sideways push of the current, in pixels. */
   readonly drift = spring(0)
@@ -118,7 +118,7 @@ export class Body {
   /**
    * @param target where the body should be, relative to its anchor
    * @param at where attention is, relative to the anchor
-   * @param current sideways push of the water at this place, in pixels
+   * @param current sideways push of the current at this place, in pixels
    */
   step(target: Rect, at: Point | null, dt: number, still: boolean, current = 0): void {
     const first = !this.born
@@ -126,7 +126,7 @@ export class Body {
     const go = (s: Spring, to: number, how: SpringConfig) => (still ? snap(s, to) : advance(s, to, how, dt))
     const edge = (s: Spring, to: number, haste: number) => {
       if (first) return snap(s, to)
-      const base = this.kind === 'bud' && !this.mood.open ? motion.withdraw : motion.growth
+      const base = this.kind !== 'bud' ? motion.growth : this.mood.open ? motion.unfold : motion.withdraw
       go(s, to, { frequency: base.frequency * haste, damping: base.damping })
     }
     // Upper and near edges lead, the far ones follow: it pours out.

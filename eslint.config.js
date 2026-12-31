@@ -4,7 +4,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 import tseslint from 'typescript-eslint'
 
 export default defineConfig(
-  globalIgnores(['dist', 'test-results', 'playwright-report']),
+  globalIgnores(['dist', 'dist-test', 'test-results', 'playwright-report']),
   js.configs.recommended,
   { files: ['**/*.{ts,tsx}'], extends: [tseslint.configs.strict] },
   { files: ['tests/**/*.ts', 'scripts/**/*.ts'], rules: { '@typescript-eslint/no-non-null-assertion': 'off' } },

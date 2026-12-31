@@ -25,7 +25,7 @@ export default defineConfig({
     { name: 'webgl', metadata: { backend: 'WebGL2' } },
   ],
   webServer: {
-    command: `npm run build && npx vite preview --port ${port} --strictPort --bypass-lock`,
+    command: `npx vite build --mode test && npx vite preview --outDir dist-test --port ${port} --strictPort --bypass-lock`,
     url: `http://localhost:${port}`,
     reuseExistingServer: false,
   },

@@ -26,7 +26,7 @@ const firstControl = (panel: HTMLElement): HTMLElement | null =>
 /** A button that divides like a cell and unfolds into a small task, and folds back. */
 export const Seed = ({ label, children, onOpenChange, onIntent, className = '' }: SeedProps) => {
   const id = useId()
-  const { add, wake, still } = useStage()
+  const { add, wake, still, aim, isDrawn } = useStage()
   const root = useRef<HTMLDivElement>(null)
   const control = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -34,6 +34,9 @@ export const Seed = ({ label, children, onOpenChange, onIntent, className = '' }
   const [core] = useState(() => new Body('core', grainOf(label)))
   const [bud] = useState(() => new Body('bud', grainOf(label) + 1))
   const open = phase === 'open'
+  /** The same, known at once and not only after React has drawn. */
+  const isOpen = useRef(false)
+  const drawn = isDrawn(`${id}core`) && isDrawn(`${id}bud`)
 
   useEffect(() => {
     const coreRect = () => control.current?.getBoundingClientRect() ?? null
@@ -65,11 +68,14 @@ export const Seed = ({ label, children, onOpenChange, onIntent, className = '' }
 
   const turn = useCallback(
     (next: boolean) => {
+      if (isOpen.current === next) return
+      isOpen.current = next
+      if (next && root.current) aim(root.current)
       setPhase((now) => (next ? 'open' : now === 'open' ? 'folding' : now))
       if (!next) control.current?.focus()
       onOpenChange?.(next)
     },
-    [onOpenChange],
+    [onOpenChange, aim],
   )
   const fold = useCallback(() => turn(false), [turn])
 
@@ -77,10 +83,13 @@ export const Seed = ({ label, children, onOpenChange, onIntent, className = '' }
     bud.mood.open = open
     if (open && panel.current) (firstControl(panel.current) ?? panel.current).focus()
     wake()
+  }, [open, bud, wake])
+  // Apart from the effect above: when only `still` changes, the focus stays where it is.
+  useEffect(() => {
     if (phase !== 'folding') return
     const timer = setTimeout(() => setPhase('closed'), still ? 0 : FOLDING_MS)
     return () => clearTimeout(timer)
-  }, [phase, open, bud, wake, still])
+  }, [phase, still])
 
   useAttention({
     root,
@@ -93,13 +102,15 @@ export const Seed = ({ label, children, onOpenChange, onIntent, className = '' }
         bud.mood.attentive = open && intent.active
         if (intent.at) bud.mood.at = intent.at
       }
-      if (intent.type === 'select') turn(!open)
-      if (intent.type === 'dismiss' && open) fold()
+      if (intent.type === 'select') turn(!isOpen.current)
+      if (intent.type !== 'dismiss' || !isOpen.current) return false
+      fold()
+      return true
     },
   })
 
   return (
-    <div ref={root} className={`biome-seed ${className}`} data-phase={phase}>
+    <div ref={root} className={`biome-seed ${className}`} data-phase={phase} data-surface={drawn ? 'canvas' : 'css'}>
       <button ref={control} id={`${id}label`} type="button" className="biome-seed__core" aria-expanded={open} aria-controls={`${id}panel`}>
         {label}
       </button>

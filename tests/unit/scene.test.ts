@@ -34,6 +34,18 @@ describe('Governor', () => {
     expect(g.quality).toBe('high')
   })
 
+  it('needs fewer frames for its verdict when they are very slow', () => {
+    const g = new Governor()
+    run(g, 300, 30)
+    expect(run(g, 300, 10)).toBe(1)
+  })
+
+  it('accepts the steady frames of a 50 Hz screen', () => {
+    const g = new Governor()
+    for (let i = 0; i < 600; i++) g.note(i % 2 ? 20.4 : 19.8)
+    expect(g.quality).toBe('high')
+  })
+
   it('draws fewer pixels at each step, and never more than the screen has', () => {
     for (const device of [1, 2, 3]) {
       expect(pixelRatio('high', device)).toBeLessThanOrEqual(device)

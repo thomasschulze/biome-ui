@@ -15,7 +15,8 @@ export type Intent =
   | { type: 'select'; source: IntentSource; at: Point | null }
   | { type: 'dismiss'; source: IntentSource }
 
-export type IntentHandler = (intent: Intent) => void
+/** Returns true when it has used the intent up. A `dismiss` that is used up goes no further out. */
+export type IntentHandler = (intent: Intent) => boolean | undefined
 
 const sourceOf = (pointerType: string): IntentSource => (pointerType === 'touch' ? 'touch' : 'pointer')
 
@@ -45,8 +46,11 @@ export const fromKey = (e: Pick<KeyboardEvent, 'key' | 'isComposing' | 'defaultP
   e.key === 'Escape' && !e.isComposing && !e.defaultPrevented ? { type: 'dismiss', source: 'keyboard' } : null
 
 export interface ListenOptions {
-  /** The element whose click means `select`. Clicks elsewhere inside `root` belong to the content. */
-  selectable?: HTMLElement | null
+  /**
+   * The element whose click means `select`. Clicks elsewhere inside `root` belong to the content.
+   * Asked for on every event, as it can come and go.
+   */
+  selectable?: () => HTMLElement | null
   onIntent: IntentHandler
 }
 
@@ -83,9 +87,24 @@ export const listen = (root: HTMLElement, { selectable, onIntent }: ListenOption
   })
   on(root, 'keydown', (e) => {
     const intent = fromKey(e)
-    if (intent) onIntent(intent)
+    if (intent && onIntent(intent)) e.preventDefault()
   })
-  if (selectable) on(selectable, 'click', (e) => onIntent(fromClick(e as PointerEvent)))
+  const isSelectable = (target: EventTarget | null) => target instanceof Node && !!selectable?.()?.contains(target)
+  on(root, 'click', (e) => {
+    if (isSelectable(e.target)) onIntent(fromClick(e as PointerEvent))
+  })
+
+  // One press of Enter is one act. Held down it repeats, and would also press whatever gets the focus next.
+  let held = false
+  root.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key !== 'Enter') return
+      if (!e.repeat) held = isSelectable(e.target)
+      else if (held || isSelectable(e.target)) e.preventDefault()
+    },
+    { signal: stop.signal, capture: true },
+  )
 
   return () => stop.abort()
 }

@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, type RefObject } from 'react'
-import { listen, type Intent } from '../intents/intents.ts'
+import { listen, type IntentHandler } from '../intents/intents.ts'
 import type { Body } from '../surface/body.ts'
 import { useStage } from '../surface/context.ts'
 
@@ -9,7 +9,7 @@ interface Options {
   control: RefObject<HTMLButtonElement | null>
   /** The surface that leans, gives way and carries the focus ring. */
   body: Body
-  onIntent: (intent: Intent) => void
+  onIntent: IntentHandler
 }
 
 /** Lets a surface feel what the pointer, a finger or the keyboard does in its HTML. */
@@ -25,15 +25,16 @@ export const useAttention = ({ root, control, body, onIntent }: Options): void =
     const { signal } = stop
 
     const unlisten = listen(el, {
-      selectable: control.current,
+      selectable: () => control.current,
       onIntent: (intent) => {
         if (intent.type === 'focus') {
           mood.attentive = intent.active
           if (intent.at) mood.at = intent.at
         }
         if (intent.type === 'select' && intent.source === 'keyboard') body.nudge()
-        answer(intent)
+        const used = answer(intent)
         wake()
+        return used
       },
     })
     const ring = () => {

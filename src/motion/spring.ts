@@ -41,9 +41,10 @@ export const advance = (s: Spring, target: number, { frequency: w, damping: z }:
   }
 }
 
-/** Named speeds. None is linear. Growth and the current swing past their target a little, as heavy water does. */
+/** Named speeds. None is linear. Growth and the current swing past their target a little, as thick fluid does. */
 export const motion = {
   growth: { frequency: 8.5, damping: 0.74 },
+  unfold: { frequency: 6.4, damping: 0.72 },
   attention: { frequency: 7, damping: 1 },
   touch: { frequency: 16, damping: 0.6 },
   withdraw: { frequency: 13, damping: 1 },
