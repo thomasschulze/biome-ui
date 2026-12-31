@@ -1,7 +1,7 @@
 /** The eye and the picture it sees: head, focus, depth of field, bloom and grade. Runs the director. */
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo } from 'react'
-import { MathUtils, PerspectiveCamera, RenderPipeline, type WebGPURenderer } from 'three/webgpu'
+import { useEffect, useMemo, useRef } from 'react'
+import { GPUTimer, MathUtils, PerspectiveCamera, RenderPipeline, type WebGPURenderer } from 'three/webgpu'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js'
 import { eyes } from '../parts/eyes.ts'
@@ -10,7 +10,7 @@ import { EYE } from '../room/places.ts'
 import { now } from '../story/story.ts'
 import { hash21, T, type N } from '../tsl.ts'
 import { Director, Film, stage } from './director.ts'
-import { LEVELS, sharpness, type Quality } from './quality.ts'
+import { LEVELS, pace, sharpness, type Quality } from './quality.ts'
 import { writeSpeech } from './speech.ts'
 
 const { pass, uv, vec2, vec3, vec4, uniform, float, dot, mix, smoothstep, length } = T
@@ -75,6 +75,34 @@ export const Picture = ({ quality }: { quality: Quality }) => {
     },
     { phase: 'start' },
   )
-  useFrame(() => pipeline.render(), { phase: 'render' })
+  const last = useRef({ at: 0, times: [] as number[], asked: false })
+  const timer = useMemo(() => new GPUTimer(renderer), [renderer])
+  useFrame(
+    () => {
+      const l = last.current
+      const measured = film.time === null && !l.asked
+      if (measured) timer.begin()
+      pipeline.render()
+      if (measured) {
+        l.asked = true
+        void timer
+          .end()
+          .then((r) => {
+            if (r?.delta) pace.card = pace.card ? pace.card * 0.9 + r.delta * 0.1 : r.delta
+          })
+          .catch(() => undefined)
+          .finally(() => (l.asked = false))
+      }
+      if (film.time !== null) return
+      const t = performance.now()
+      if (l.at) l.times.push(t - l.at)
+      l.at = t
+      if (l.times.length > 90) l.times.shift()
+      const sorted = [...l.times].sort((a, b) => a - b)
+      pace.frame = l.times.reduce((a, b) => a + b, 0) / Math.max(1, l.times.length)
+      pace.slow = sorted[Math.floor(sorted.length * 0.95)] ?? 0
+    },
+    { phase: 'render' },
+  )
   return null
 }

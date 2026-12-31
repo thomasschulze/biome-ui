@@ -1,5 +1,7 @@
 import { uniform } from 'three/tsl'
 
+/** Picked by hand, or `auto`: from the top down until the pictures come fast enough. */
+export type Choice = Quality | 'auto'
 export type Quality = 'high' | 'medium' | 'low'
 export const QUALITIES: readonly Quality[] = ['high', 'medium', 'low']
 
@@ -9,6 +11,9 @@ export const LEVELS = {
   medium: { dpr: 1, samples: 4, depthOfField: false, beam: 8, dust: 220, march: 20 },
   low: { dpr: 0.75, samples: 0, depthOfField: false, beam: 0, dust: 0, march: 14 },
 } as const satisfies Record<Quality, object>
+
+/** Milliseconds from picture to picture and, where the browser tells, those the graphics card worked. */
+export const pace = { frame: 0, slow: 0, card: 0 }
 
 /** Pixels of the picture for one radian, for edges in shaders. */
 export const sharpness = uniform(1000)

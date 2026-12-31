@@ -2,12 +2,15 @@
  * Films a sketch with a fixed clock: every frame is computed on its own, so the film has the intended speed on any
  * computer, also without a graphics card, and says nothing about the frame rate that computer reaches.
  *
- * node scripts/film.ts <address> <a|b|c> <folder> <moments: 4.6,6.8 or 0-13@24> [width] [height]
+ * node scripts/film.ts <address> <a|b|c> <folder> <moments: 4.6,6.8 or 0-13@24> [width] [height] [part: 1/4]
+ *
+ * Frames that are already in the folder are kept, so a long film can be made in several rounds and by several at once.
  */
+import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { launch } from './browser.ts'
 
-const [address = 'http://localhost:5173', look = 'a', folder = 'film', moments = '4.6', width = '1280', height = '720'] = process.argv.slice(2)
+const [address = 'http://localhost:5173', look = 'a', folder = 'film', moments = '4.6', width = '1280', height = '720', part = '1/1'] = process.argv.slice(2)
 const range = /^([\d.]+)-([\d.]+)@(\d+)$/.exec(moments)
 const times = range
   ? Array.from({ length: Math.round((Number(range[2]) - Number(range[1])) * Number(range[3])) }, (_, i) => ({
@@ -16,6 +19,9 @@ const times = range
     }))
   : moments.split(',').map((m) => ({ name: `${look}_${m}`, t: Number(m) }))
 
+const [mine = 1, parts = 1] = part.split('/').map(Number)
+const open = range ? times.filter(({ name }, i) => i % parts === mine - 1 && !existsSync(`${folder}/${name}.jpg`)) : times
+if (!open.length) process.exit(0)
 await mkdir(folder, { recursive: true })
 const browser = await launch()
 const page = await browser.newPage({ viewport: { width: Number(width), height: Number(height) } })
@@ -33,9 +39,9 @@ for (let i = 0; i < 100 && !ready; i++) {
 }
 if (!ready) console.log('the picture stayed black')
 const started = Date.now()
-for (const { name, t } of times) {
+for (const { name, t } of open) {
   const url = await page.evaluate((t) => window.shoot?.(t) ?? '', t)
   await writeFile(`${folder}/${name}.jpg`, url.slice(url.indexOf(',') + 1), 'base64')
 }
-console.log(`${look}: ${times.length} frames, ${((Date.now() - started) / 1000 / times.length).toFixed(2)} s each`)
+console.log(`${look}: ${open.length} frames, ${((Date.now() - started) / 1000 / open.length).toFixed(2)} s each`)
 await browser.close()

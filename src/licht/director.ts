@@ -112,14 +112,30 @@ export class Director {
   private warming = false
   private stir = 0
 
+  /** Words lie on the surface while they are still being said. */
+  hear(text: string): void {
+    this.onSentence(text)
+    this.sentence = text
+    this.sinceSpeech = text ? -600 : 99
+    tides.speech.want = text ? 1 : 0
+    if (tides.speech.raw < 0.05) speechPlace.value = this.focus === 'lamp' ? 1 : 0
+  }
+
   say(text: string): boolean {
     this.sentence = text
     this.onSentence(text)
     this.sinceSpeech = 0
     tides.speech.want = 1
-    speechPlace.value = this.focus === 'lamp' ? 1 : 0
+    if (tides.speech.raw < 0.05) speechPlace.value = this.focus === 'lamp' ? 1 : 0
     if (/tag|heute|wetter|termin/i.test(text)) {
       this.openDay()
+      return true
+    }
+    if (/kühl|kälter|kalt/i.test(text)) {
+      tides.warm.want = 0
+      this.warming = false
+      this.focus = 'lamp'
+      this.onTell('Das Licht der Lampe wird kühler.')
       return true
     }
     if (/warm|wärm/i.test(text)) {
@@ -130,6 +146,7 @@ export class Director {
     }
     // Not understood: the light trembles.
     this.stir = 1
+    this.onTell('Das habe ich nicht verstanden. Frag nach dem Tag oder sag, dass das Licht wärmer werden soll.')
     return false
   }
 
@@ -185,7 +202,7 @@ export class Director {
       this.warming = false
     }
     // Unasked, once the day has been read, and after the lamp.
-    if (this.focus === 'day' && rain.raw >= 1 && !this.warned && (warm.raw >= 1 || this.sinceDay > 14)) {
+    if (this.focus === 'day' && rain.raw >= 1 && !this.warned && (warm.raw >= 1 || this.sinceDay > 9)) {
       this.warned = true
       this.sinceWarn = 0
       this.onTell('Um 14:30 losgehen heißt Regen auf dem Weg. Zehn Minuten früher bleibst du trocken.')

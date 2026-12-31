@@ -1,5 +1,6 @@
 /** What the person says, as letters for the surface it lies on. Redrawn when it changes. */
 import { CanvasTexture, LinearMipmapLinearFilter, NoColorSpace } from 'three/webgpu'
+import type { Slope } from '../parts/print.ts'
 import { T, type N } from '../tsl.ts'
 
 const { vec2, texture, step } = T
@@ -43,9 +44,10 @@ export const writeSpeech = (text: string): void => {
 }
 
 /** `size` is the height of a letter's line in metres, `stretch` its length on a surface seen at a flat angle. */
-export const speech = (p: N, x: number, y: number, size: number, stretch: number): N => {
+export const speech = (p: N, x: number, y: number, size: number, stretch: number, slope: Slope): N => {
   const px = size / SIZE
-  const q = p.sub(vec2(x, y)).div(vec2(WIDE * px, HIGH * px * stretch)).add(0.5).toVar()
+  const scale = vec2(WIDE * px, HIGH * px * stretch)
+  const q = p.sub(vec2(x, y)).div(scale).add(0.5).toVar()
   const inside = step(0, q.x).mul(step(q.x, 1)).mul(step(0, q.y)).mul(step(q.y, 1))
-  return texture(board().map, q.clamp(0, 1)).r.mul(inside)
+  return texture(board().map, q.clamp(0, 1)).grad(slope.x.div(scale), slope.y.div(scale)).r.mul(inside)
 }

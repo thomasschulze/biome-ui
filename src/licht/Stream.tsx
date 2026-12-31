@@ -59,7 +59,9 @@ const waterOf = (light: Light, steps: number): MeshBasicNodeMaterial => {
         best.assign(r)
         at.assign(t)
       })
-      If(d.lessThan(0.0004).or(t.greaterThan(end)), () => Break())
+      If(d.lessThan(0.0004).or(t.greaterThan(end)), () => {
+        Break()
+      })
       t.addAssign(d.mul(0.8))
     })
     // How much of the pixel is water: soft edges without more samples.
@@ -73,7 +75,9 @@ const waterOf = (light: Light, steps: number): MeshBasicNodeMaterial => {
     const way = float(0.003).toVar()
     Loop(12, () => {
       const d = distance(p.add(inside.mul(way))).negate().toVar()
-      If(d.lessThan(0.0004), () => Break())
+      If(d.lessThan(0.0004), () => {
+        Break()
+      })
       way.addAssign(max(d, 0.0016))
     })
     const p2 = p.add(inside.mul(way)).toVar()
@@ -150,7 +154,7 @@ const move = (life: number): void => {
 /** The person: first into the rain, then ahead of it. */
 const leaving = (d: Vector4, surface: (x: number) => number): void => {
   const { late, early } = tides
-  const x = early.value > 0.001 ? xOf(14.2) - 0.24 * early.value : xOf(13.2) + 0.12 * late.value
+  const x = early.value > 0.001 ? xOf(14.2) - 0.43 * early.value : xOf(13.2) + 0.12 * late.value
   const there = Math.max(late.value, early.value)
   d.set(x, surface(x) + 0.03 + 0.055 * there, DEPTH + 0.02 * there, there > 0.001 ? 0.015 * there - 0.008 * (1 - there) : -1)
 }
