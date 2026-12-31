@@ -70,9 +70,12 @@ export const createOrganism = () => {
   const byLight = (day: number, night: number): Num => mix(float(day), float(night), dusk)
   const noise = (at: V2, blur: number) => texture(tissue, at).level(float(blur))
 
-  /** Where the camera sees `p` at a depth: 0 is the plane of the content, 1 the far wall, below 0 is in front. */
+  /**
+   * Where the camera sees `p` at a depth: 0 is the plane of the content, 1 the far wall, below 0 is in front.
+   * As the camera moves in, the lens gets wider: what is near grows, and the passage falls away behind.
+   */
   const seen = (p: V2, depth: number): V2 =>
-    p.sub(focus).div(dive.mul(depth * 0.16).add(1)).add(focus).add(camera.mul(depth))
+    p.sub(focus).div(dive.mul(depth * -0.17).add(1)).add(focus).add(camera.mul(depth))
 
   /** Floating matter out of focus: one soft disc in some fields of a drifting grid. */
   const floating = (p: V2, grid: number, radius: number, soft: number, share: number, speed: number, seed: number): Num => {
@@ -108,7 +111,7 @@ export const createOrganism = () => {
     // The further away, the more they melt into the haze.
     const clear = smoothstep(4.2, 1.1, depth).toVar()
     const arch = mix(float(0.55), smoothstep(0.02, 0.4, step).mul(smoothstep(0.95, 0.5, step)), clear)
-    const edge = smoothstep(0.2, 0.5, step).mul(smoothstep(0.8, 0.5, step)).mul(smoothstep(0.3, 0.62, noise(vec2(angle.mul(0.3), depth.mul(0.07)), 1).r)).mul(clear)
+    const edge = smoothstep(0.2, 0.5, step).mul(smoothstep(0.8, 0.5, step)).mul(smoothstep(0.3, 0.62, noise(vec2(angle.mul(0.3), depth.mul(0.07)), 1).r)).mul(clear).mul(dive.mul(-0.55).add(1))
     // Tendons and pipes run along it.
     const tendon = cos(angle.mul(11).add(wild.x.mul(7)).add(sin(depth.mul(1.4)).mul(0.5))).mul(0.5).add(0.5)
     const relief = arch.mul(0.72).add(0.12).mul(tendon.mul(0.6).add(0.4))
@@ -120,6 +123,9 @@ export const createOrganism = () => {
     // Haze gathers towards the end, where most of the light is.
     shot.assign(mix(shot, colour('haze'), mist.mul(byLight(0.94, 0.8))))
     shot.assign(mix(shot, colour('sheen'), exp(r.mul(byLight(-11, -13))).mul(byLight(0.8, 0.42))))
+    // Banks of haze drift through, slowly enough not to be watched.
+    const bank = noise(far.div(vec2(1150, 620)).add(vec2(time.mul(0.017), time.mul(-0.006))), 1.5).b
+    shot.assign(mix(shot, colour('haze'), smoothstep(0.44, 0.74, bank).mul(byLight(0.5, 0.42))))
     // The floor is wet: it draws the light out towards the eye.
     const pool = smoothstep(0.02, 0.3, q.y).mul(exp(abs(q.x.add(wild.x.mul(0.12))).mul(-6))).mul(smoothstep(0.62, 0.35, noise(vec2(far.x.div(1300), far.y.div(150)), 1).r))
     shot.assign(mix(shot, colour('haze'), pool.mul(byLight(0.6, 0.62))))
@@ -129,16 +135,18 @@ export const createOrganism = () => {
       const at = vec2(...END).add(vec2(float((across * BORE) / z).div(aspect), (-up * BORE) / z)).mul(size)
       const to = seen(p, 0.85).sub(at).toVar()
       const reach = radius / z ** 0.85
-      const l = length(to.mul(vec2(tall, 1))).div(reach * (tall > 2 ? 1.5 : 1)).toVar()
+      // The focus is on the open cell then, so the lamps melt further.
+      const l = length(to.mul(vec2(tall, 1))).div(dive.mul(0.75).add(1).mul(reach * (tall > 2 ? 1.5 : 1))).toVar()
       const ragged = noise(to.div(reach * 9).add(z), 2).r.sub(0.5).mul(0.5).add(1)
       // Four layers: a hot core, the disc of the lens with a dissolving edge, a wide bloom and the streak.
       const hot = exp(l.mul(l).mul(-5))
       const disc = smoothstep(1.25, 0.35, l).mul(ragged)
       const bloom = exp(l.mul(-0.85)).mul(0.42)
       const streak = exp(abs(to.y).div(-3.2)).mul(exp(abs(to.x).div(-reach * 5.5))).mul(0.26)
-      const fade = strength / z ** 0.22
+      // Each swells and ebbs in its own slow time.
+      const fade = sin(time.mul(0.85 + (z % 1) * 0.5).add(z * 4)).mul(0.2).add(0.9).mul(strength / z ** 0.22)
       shot.assign(mix(shot, colour(name), clamp(disc.mul(0.42).add(bloom).add(streak).mul(fade).mul(byLight(0.8, 1)), 0, 0.93)))
-      shot.assign(mix(shot, mix(colour(name), colour('sheen'), 0.62), hot.mul(fade * 0.72)))
+      shot.assign(mix(shot, mix(colour(name), colour('sheen'), 0.62), hot.mul(fade).mul(dive.mul(-0.6).add(0.72))))
     }
     return shot
   }
@@ -195,7 +203,12 @@ export const createOrganism = () => {
     const collar = smoothstep(30, 22, cable.y)
     behind.assign(mix(behind, colour('shadow'), smoothstep(3.4, 0.8, cable.x).mul(byLight(0.34, 0.6))))
     const rubber = metal(vec2(ridge, strand.mul(0.95)), rough.r.mul(collar.mul(0.35).add(0.62)))
-    const sheath = mix(rubber.mul(byLight(0.72, 0.62)), rubber, collar)
+    const sheath = mix(rubber.mul(byLight(0.72, 0.62)), rubber, collar).toVar()
+    // Light runs along each cable into its body, shining through between the ridges.
+    const parcel = fract(cable.y.div(610).add(time.mul(0.24)).add(cable.w.mul(0.37))).sub(0.5).mul(2)
+    const glowing = exp(parcel.mul(parcel).mul(-42)).toVar()
+    sheath.assign(mix(sheath, mix(colour('core'), colour('sheen'), glowing.mul(0.45)), glowing.mul(strand.mul(strand).mul(-0.5).add(1)).mul(ridge.mul(-0.5).add(0.95)).clamp(0, 1)))
+    behind.assign(mix(behind, colour('core'), glowing.mul(smoothstep(5.5, 0.5, cable.x)).mul(byLight(0.5, 0.62))))
     behind.assign(mix(behind, sheath, smoothstep(collar.mul(0.35).add(1.02), collar.mul(0.35).add(0.86), cable.x)))
 
     const cast = d.sub(dot(away, vec2(9, 22)))
@@ -209,10 +222,12 @@ export const createOrganism = () => {
       const x = p.x.sub(line.x)
       const lane = x.div(15).add(sin(p.y.mul(0.05).add(floor(x.div(15)).mul(2))).mul(0.12))
       const own = hash(floor(lane).add(500))
-      const torn = smoothstep(line.w.mul(1.5).sub(own.mul(0.5)), line.w.mul(1.5).sub(own.mul(0.5)).add(0.12), abs(up))
+      // They hold while the cell swells, then tear one after another.
+      const pull = max(line.w.sub(0.5), 0).mul(3).sub(own.mul(0.75)).toVar()
+      const torn = select(pull.greaterThan(0), smoothstep(pull, pull.add(0.12), abs(up)), float(1))
       const thin = up.mul(up).mul(0.26).add(0.09).mul(line.w.mul(-0.5).add(1))
       const wet = smoothstep(thin.add(0.06), thin, abs(fract(lane).sub(0.5))).mul(smoothstep(1.7, 1.3, abs(up))).mul(smoothstep(74, 60, abs(x))).mul(torn)
-      ground.assign(mix(ground, mix(colour('shell'), colour('sheen'), smoothstep(0.1, 0, abs(fract(lane).sub(0.46))).mul(0.6)), wet.mul(0.9)))
+      ground.assign(mix(ground, mix(mix(colour('vessel'), colour('lampWarm'), 0.35), colour('sheen'), smoothstep(0.09, 0, abs(fract(lane).sub(0.47))).mul(0.8)), wet.mul(0.9)))
     })
 
     // Resin of a cell: at its edge the room shows through, bent; towards the middle it is dense and even.
@@ -231,7 +246,7 @@ export const createOrganism = () => {
     const curl = noise(p.div(410), 1).rb.sub(0.5).mul(0.16)
     const wide = noise(p.div(760).add(curl), 0).g
     const fine = noise(p.div(330).add(curl.mul(1.7)).add(0.4), 0).g
-    const flush = beat.mul(0.4).add(0.5)
+    const flush = beat.mul(0.6).add(0.4)
     const vessels = smoothstep(open.mul(0.13).add(0.015), 0.005, wide).mul(0.8).add(smoothstep(open.mul(0.09).add(0.01), 0, fine).mul(0.4)).mul(open.mul(0.97).add(0.03)).toVar()
     // Their shade lies below them, so they float inside.
     flesh.assign(mix(flesh, colour('vessel'), clamp(vessels.mul(flush), 0, 0.8)))

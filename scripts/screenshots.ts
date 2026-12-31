@@ -18,7 +18,7 @@ const shoot = async (light: string, renderer: string) => {
   const seed = page.locator('.biome-seed__core')
   const shot = async (state: string) => {
     // Software draws a few frames a second and the cell takes its time to settle.
-    if (state === 'open') await page.locator('[data-carried]').waitFor({ timeout: 25_000 })
+    if (state === 'open') await page.locator('[data-carried=all]').waitFor({ timeout: 25_000 })
     await page.waitForTimeout(state === 'open' ? 7500 : 1500)
     await page.screenshot({ path: `${folder}/${light}-${state}-${renderer}.png` })
   }

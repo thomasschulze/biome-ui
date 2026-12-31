@@ -23,13 +23,13 @@ const script: [at: number, act: (page: Page) => Promise<void>][] = [
   [3.6, (p) => p.keyboard.press('Tab')],
   [4.1, (p) => p.keyboard.press('Tab')],
   [5.0, (p) => p.keyboard.press('Enter')],
-  [7.4, (p) => p.keyboard.press('ArrowDown')],
-  [8.4, (p) => p.keyboard.press('Escape')],
-  [9.7, (p) => point(p, 330, 480)],
-  [10.3, (p) => p.mouse.down()],
-  [10.42, (p) => p.mouse.up()],
+  [8.1, (p) => p.keyboard.press('ArrowDown')],
+  [9.4, (p) => p.keyboard.press('Escape')],
+  [11, (p) => point(p, 330, 480)],
+  [11.5, (p) => p.mouse.down()],
+  [11.62, (p) => p.mouse.up()],
 ]
-const seconds = 12.6
+const seconds = 13.6
 /** Frames before this second are computed but not captured. */
 const from = Number(process.env.FROM ?? 0)
 const until = Number(process.env.UNTIL ?? seconds)

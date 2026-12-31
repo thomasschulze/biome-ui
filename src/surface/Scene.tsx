@@ -15,11 +15,8 @@ const LONGEST_S = 0.1
 /** The moment that is shown when nothing may move. */
 const STILL_TIME = 21
 
-/** Content appears once its body comes this near to its final outline, in pixels. The padding is wider. */
-const CARRY_MARGIN = 22
-
 /** How long the threads between a pod and its cell hold. */
-const TEARING_S = 1.15
+const TEARING_S = 2
 
 const levels: Record<Quality, number> = { high: 2, medium: 1, low: 0 }
 
@@ -72,7 +69,7 @@ export const Scene = ({ surfaces, light, still, quality, onPainted, onWake, onQu
     let count = 0
     let deepest = 0
     let loose = true
-    for (const { body, anchor, target, tether, onCarry } of surfaces) {
+    for (const { body, anchor, target, tether, onGrow } of surfaces) {
       const a = anchor()?.getBoundingClientRect()
       if (!a || count === MAX_BODIES) continue
       body.age(dt, still)
@@ -87,9 +84,9 @@ export const Scene = ({ surfaces, light, still, quality, onPainted, onWake, onQu
         at && { x: at.x - a.left, y: at.y - a.top },
         dt,
         still,
-        still ? 0 : currentAt(now, x + to.left - a.left) * 5,
+        still ? 0 : currentAt(now, x + to.left - a.left) * 8,
       )
-      onCarry?.(open && body.since > BUDDING_S && body.carries(place, CARRY_MARGIN))
+      onGrow?.(open && body.since > BUDDING_S ? body.lacks(place) : null)
       writeBody(field, count++, body, x, y)
       if (tether && open && body.since < TEARING_S) {
         loose = false
@@ -110,7 +107,7 @@ export const Scene = ({ surfaces, light, still, quality, onPainted, onWake, onQu
     u.time.value = now
     u.dusk.value = Math.min(1, Math.max(0, dusk.current.value))
     u.dive.value = dive.current.value
-    u.camera.value.set(Math.sin(now * 0.17) * 16, Math.sin(now * 0.12 + 1) * 10)
+    u.camera.value.set(Math.sin(now * 0.31) * 30, Math.sin(now * 0.23 + 1) * 17)
     u.size.value.set(size.width, size.height)
     u.quality.value = levels[quality === 'auto' ? governor.current.quality : quality]
 

@@ -8,6 +8,14 @@ export interface Rect {
   height: number
 }
 
+/** Distances from the four edges, in pixels. */
+export interface Room {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
 /** `cell` holds content, `core` is the dense body of a closed seed, `bud` is what divides from it. */
 export type BodyKind = 'cell' | 'core' | 'bud'
 
@@ -18,7 +26,7 @@ export interface Course {
 }
 
 /** The first stage of opening and of closing: the bud hangs at the core by a neck. */
-export const BUDDING_S = 0.32
+export const BUDDING_S = 0.42
 const RETURNING_S = 0.2
 
 /**
@@ -73,6 +81,7 @@ export class Body {
   since = Infinity
 
   private born = false
+  private hurried = false
   private wasOpen = false
 
   constructor(
@@ -92,18 +101,23 @@ export class Body {
     this.press.velocity += 14
   }
 
+  /** Somebody already works with what is inside: unfold at once instead of at leisure. */
+  hurry(): void {
+    this.hurried = true
+    if (this.mood.open) this.since = Math.max(this.since, BUDDING_S)
+  }
+
   /**
-   * Whether it reaches so far that nothing written on it would hang outside.
+   * How far each edge still stays behind its target, in pixels: what is written there would hang outside.
    * @param target the same as for `step`
-   * @param margin how far the content stays away from the edge of the target, in pixels
    */
-  carries(target: Rect, margin: number): boolean {
-    return (
-      this.left.value <= target.left + margin &&
-      this.top.value <= target.top + margin &&
-      this.right.value >= target.left + target.width - margin &&
-      this.bottom.value >= target.top + target.height - margin
-    )
+  lacks(target: Rect): Room {
+    return {
+      left: Math.max(0, this.left.value - target.left),
+      top: Math.max(0, this.top.value - target.top),
+      right: Math.max(0, target.left + target.width - this.right.value),
+      bottom: Math.max(0, target.top + target.height - this.bottom.value),
+    }
   }
 
   /** Counts the time since it was opened or closed. Call it before asking for a target. */
@@ -111,6 +125,7 @@ export class Body {
     if (this.mood.open !== this.wasOpen) {
       this.wasOpen = this.mood.open
       this.since = 0
+      this.hurried = false
     } else this.since += dt
     if (still) this.since = Infinity
   }
@@ -126,7 +141,7 @@ export class Body {
     const go = (s: Spring, to: number, how: SpringConfig) => (still ? snap(s, to) : advance(s, to, how, dt))
     const edge = (s: Spring, to: number, haste: number) => {
       if (first) return snap(s, to)
-      const base = this.kind !== 'bud' ? motion.growth : this.mood.open ? motion.unfold : motion.withdraw
+      const base = this.kind !== 'bud' ? motion.growth : this.mood.open && !this.hurried ? motion.unfold : motion.withdraw
       go(s, to, { frequency: base.frequency * haste, damping: base.damping })
     }
     // Upper and near edges lead, the far ones follow: it pours out.

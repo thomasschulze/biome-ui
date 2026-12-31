@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { Body, Rect } from './body.ts'
+import type { Body, Rect, Room } from './body.ts'
 import type { Quality } from './quality.ts'
 
 /** A surface to draw: its living state and the HTML it belongs to. */
@@ -12,8 +12,8 @@ export interface Surface {
   target: () => Rect | null
   /** The body it comes from and is tied to while it leaves. */
   tether?: Body
-  /** Told when the body has become, or stops being, large enough to hold its content. */
-  onCarry?: (carries: boolean) => void
+  /** Told on each frame while the body unfolds how much of its content it cannot carry yet; null while it carries none. */
+  onGrow?: (lacks: Room | null) => void
 }
 
 export type Backend = 'WebGPU' | 'WebGL2' | 'none'

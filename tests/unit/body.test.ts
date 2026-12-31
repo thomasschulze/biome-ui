@@ -23,10 +23,27 @@ describe('Body', () => {
     live(body, large, 0.12)
     const done = (now: number, from: number, to: number) => (now - from) / (to - from)
     expect(done(body.left.value, 80, 0)).toBeGreaterThan(done(body.right.value, 140, 400))
-    live(body, large, 3)
+    live(body, large, 4)
     expect(body.right.value).toBeCloseTo(400, 1)
     expect(body.bottom.value).toBeCloseTo(400, 1)
     expect(body.wax.value).toBeCloseTo(0, 2)
+  })
+
+  it('unfolds at leisure, tells what it lacks, and hurries when asked', () => {
+    const unfold = (hurried: boolean) => {
+      const body = new Body('bud', 1)
+      live(body, small, 0.1)
+      body.mood.open = true
+      body.age(1 / 60, false)
+      if (hurried) body.hurry()
+      expect(body.lacks(large)).toEqual({ left: 80, top: 0, right: 260, bottom: 336 })
+      let seconds = 0
+      for (; Math.max(...Object.values(body.lacks(large))) > 16; seconds += 1 / 60) live(body, large, 1 / 60)
+      return seconds
+    }
+    expect(unfold(false)).toBeGreaterThan(0.8)
+    expect(unfold(false)).toBeLessThan(1.6)
+    expect(unfold(true)).toBeLessThan(0.5)
   })
 
   it('never turns inside out while flowing back', () => {

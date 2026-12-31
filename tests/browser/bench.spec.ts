@@ -171,23 +171,24 @@ test('switching reduced motion while a seed is open leaves the focus alone', asy
   await expect(button(page, 'Remove')).toBeFocused()
 })
 
-test('content waits until its cell carries it', async ({ page }) => {
+test('content shows only where its cell already is, and input makes the cell hurry', async ({ page }) => {
   await visit(page, 'two')
   await button(page, 'First').click()
-  const shown = await page.evaluate(
+  // On every step: before the cell comes nothing shows, and while it grows a mask hides what it does not reach.
+  const watched = page.evaluate(
     () =>
-      new Promise<boolean>((done) => {
-        const panel = document.querySelector('.biome-seed__content')!
-        const bud = window.bench.bodies.find((b) => b.kind === 'bud')!
-        const need = panel.getBoundingClientRect().height - 24
+      new Promise<string[]>((done) => {
+        const panel = document.querySelector<HTMLElement>('.biome-seed__content')!
+        const seen = new Set<string>()
         const look = () => {
-          const room = bud.bottom.value - bud.top.value
-          if (panel.hasAttribute('data-carried')) done(room >= need)
-          else if (Number(getComputedStyle(panel.firstElementChild!).opacity) > 0.02) done(false)
+          const state = panel.dataset.carried ?? 'none'
+          const shown = Number(getComputedStyle(panel.firstElementChild!).opacity) > 0.02
+          seen.add(`${state}${state === 'none' && shown ? ' shown' : ''}${state === 'part' && !panel.style.maskImage ? ' unmasked' : ''}`)
+          if (state === 'all') done([...seen, panel.style.maskImage])
           else setTimeout(look, 4)
         }
-        setTimeout(look, 50)
+        look()
       }),
   )
-  expect(shown).toBe(true)
+  expect(await watched).toEqual(['none', 'part', 'all', ''])
 })

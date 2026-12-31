@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { Intent } from '../intents/intents.ts'
-import { Body, budTarget } from '../surface/body.ts'
+import { Body, budTarget, type Room } from '../surface/body.ts'
 import { useStage } from '../surface/context.ts'
 import { grainOf } from './grain.ts'
 import { useAttention } from './useAttention.ts'
@@ -16,6 +16,15 @@ export interface SeedProps {
 
 /** How long the drop takes to flow back into the core. Its content has faded before. */
 const FOLDING_MS = 460
+
+/** Over so many pixels content fades towards the edge of a cell that still grows. The padding is wider. */
+const SOFT_EDGE = 32
+
+const reveal = ({ left, top, right, bottom }: Room): string => {
+  const across = (to: string, near: number, far: number) =>
+    `linear-gradient(to ${to}, #0000 ${near.toFixed(1)}px, #000 ${(near + SOFT_EDGE).toFixed(1)}px calc(100% - ${(far + SOFT_EDGE).toFixed(1)}px), #0000 calc(100% - ${far.toFixed(1)}px))`
+  return `${across('right', left, right)}, ${across('bottom', top, bottom)}`
+}
 
 const firstControl = (panel: HTMLElement): HTMLElement | null =>
   panel.querySelector<HTMLElement>('input:checked:not(:disabled)') ??
@@ -47,10 +56,21 @@ export const Seed = ({ label, children, onOpenChange, onIntent, className = '' }
       body: bud,
       tether: core,
       anchor,
-      onCarry: (carries) => {
-        // Straight into the DOM, as it is asked on every frame. Once shown, content stays until the seed folds.
+      onGrow: (lacks) => {
+        // Straight into the DOM, as it changes on every frame. Once all is shown, it stays until the seed folds.
         const el = panel.current
-        if (el && (carries || !bud.mood.open)) el.toggleAttribute('data-carried', carries)
+        if (!el) return
+        const state = el.dataset.carried
+        if (!lacks) {
+          if (!bud.mood.open && state) {
+            delete el.dataset.carried
+            el.style.maskImage = ''
+          }
+        } else if (state !== 'all') {
+          const all = Math.max(lacks.left, lacks.top, lacks.right, lacks.bottom) < SOFT_EDGE / 2
+          el.dataset.carried = all ? 'all' : 'part'
+          el.style.maskImage = all ? '' : reveal(lacks)
+        }
       },
       target: () => {
         const c = coreRect()
@@ -121,6 +141,8 @@ export const Seed = ({ label, children, onOpenChange, onIntent, className = '' }
         role="group"
         aria-labelledby={`${id}label`}
         tabIndex={-1}
+        onKeyDown={(e) => !e.repeat && bud.hurry()}
+        onPointerDown={() => bud.hurry()}
         hidden={phase === 'closed'}
         inert={!open}
       >

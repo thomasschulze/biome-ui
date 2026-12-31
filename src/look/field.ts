@@ -89,9 +89,9 @@ const single = (q: V2, place: V4, nature: V4, touch: V4, time: Num) => {
   const box = min(max(e.x, e.y), 0).add(l).sub(r)
   const flat = select(e.x.greaterThan(e.y), vec2(1, 0), vec2(0, 1))
   const away = sign(p).mul(select(max(e.x, e.y).greaterThan(0), corner.div(max(l, 0.001)), flat))
-  // Tension rounds the sides outwards, so none of them is straight.
+  // Tension rounds the sides outwards, so none of them is straight, and each body breathes.
   const s = clamp(p.div(half), -1, 1)
-  const round = cos(s.x.mul(1.5708)).mul(half.y).add(cos(s.y.mul(1.5708)).mul(half.x)).mul(0.03)
+  const round = cos(s.x.mul(1.5708)).mul(half.y).add(cos(s.y.mul(1.5708)).mul(half.x)).mul(sin(time.mul(1.2).add(grain.mul(3))).mul(0.013).add(0.032))
   const lean = near(q, touch.xy, 84).mul(touch.z).mul(9)
   const give = near(q, touch.xy, 64).mul(touch.w).mul(5)
 
@@ -160,7 +160,7 @@ export const createField = (data: FieldData, time: Num, width: Num) => (p: V2) =
     const lay = (offset: number, radius: number, sag: number, phase: number) => {
       const x = q.x.mul(out).sub(place.z.mul(0.86)).toVar()
       const way = max(x, 0)
-      const y = place.w.mul(offset).add(way.mul(way).mul(sag / 1000)).add(sin(way.div(47).add(own.w.mul(phase)).add(time.mul(0.35))).mul(min(way.mul(0.12), 7)))
+      const y = place.w.mul(offset).add(way.mul(way).mul(sag / 1000)).add(sin(way.div(47).add(own.w.mul(phase)).add(time.mul(0.35))).mul(min(way.mul(0.12), 7))).add(sin(time.mul(0.5).add(own.w.mul(phase))).mul(way.mul(0.045)))
       const slope = way.mul(sag / 500).add(cos(way.div(47).add(own.w.mul(phase)).add(time.mul(0.35))).mul(0.12))
       const side = q.y.sub(y).div(slope.mul(slope).add(1).sqrt()).div(radius)
       // It takes hold as the body becomes firm.

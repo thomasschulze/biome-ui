@@ -51,13 +51,13 @@
 /* The camera moves in on an open seed. The surfaces follow, as they are measured from the HTML. */
 .biome-stage__content {
   transition:
-    scale 900ms cubic-bezier(0.35, 0, 0.15, 1),
-    transform-origin 900ms cubic-bezier(0.35, 0, 0.15, 1);
+    scale 1000ms cubic-bezier(0.35, 0, 0.15, 1),
+    transform-origin 1000ms cubic-bezier(0.35, 0, 0.15, 1);
 }
 
 .biome-stage__content:has(.biome-seed[data-phase='open']) {
-  scale: 1.03;
-  transition-duration: 1500ms;
+  scale: 1.07;
+  transition-duration: 1900ms;
 }
 
 /* Membrane */
@@ -111,6 +111,7 @@
   padding: 2.8rem 3.6rem 2.7rem 3.2rem;
   box-sizing: border-box;
   outline: none;
+  mask-composite: intersect;
 }
 
 .biome-seed__content[hidden] {
@@ -118,8 +119,8 @@
 }
 
 /*
- * The content appears when the cell has grown round it; until then it would
- * hang outside. It can be used from the first moment, and as these are
+ * The content appears together with the cell that grows round it, and only
+ * where the cell already is: `Seed` sets the mask. It can be used from the first moment, and as these are
  * transitions they turn round wherever they are.
  */
 .biome-seed__content > * {
