@@ -42,6 +42,7 @@ export const Seed = ({ label, children, onOpenChange, onIntent, className = '' }
     const removeBud = add({
       id: `${id}bud`,
       body: bud,
+      tether: core,
       anchor,
       target: () => {
         const c = coreRect()

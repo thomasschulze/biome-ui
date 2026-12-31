@@ -2,7 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { MAX_BODIES, writeBody } from '../look/field.ts'
 import type { Light } from '../look/palette.ts'
-import { createWater } from '../look/water.ts'
+import { createOrganism } from '../look/organism.ts'
 import { advance, motion, snap, spring } from '../motion/spring.ts'
 import type { Surface } from './context.ts'
 import { currentAt } from './current.ts'
@@ -13,6 +13,9 @@ const LONGEST_S = 0.1
 
 /** The moment that is shown when nothing may move. */
 const STILL_TIME = 21
+
+/** How long the threads between a pod and its cell hold. */
+const TEARING_S = 1.15
 
 const levels: Record<Quality, number> = { high: 2, medium: 1, low: 0 }
 
@@ -27,7 +30,7 @@ export interface SceneProps {
 }
 
 export const Scene = ({ surfaces, light, still, quality, onPainted, onWake, onQuality }: SceneProps) => {
-  const water = useMemo(() => createWater(), [])
+  const organism = useMemo(() => createOrganism(), [])
   const size = useThree((s) => s.size)
   const invalidate = useThree((s) => s.invalidate)
   const setDpr = useThree((s) => s.setDpr)
@@ -39,7 +42,7 @@ export const Scene = ({ surfaces, light, still, quality, onPainted, onWake, onQu
 
   useEffect(() => onWake(() => invalidate()), [onWake, invalidate])
   useEffect(() => invalidate(), [invalidate, light, still, surfaces, size, quality])
-  useEffect(() => () => water.dispose(), [water])
+  useEffect(() => () => organism.dispose(), [organism])
 
   useEffect(() => {
     const level = quality === 'auto' ? governor.current.quality : quality
@@ -52,7 +55,7 @@ export const Scene = ({ surfaces, light, still, quality, onPainted, onWake, onQu
       setDpr(pixelRatio(governor.current.quality, devicePixelRatio))
       onQuality(governor.current.quality)
     }
-    const { uniforms: u, field } = water
+    const { uniforms: u, field } = organism
     const dt = Math.min(delta, LONGEST_S)
     const sunset = light === 'dusk' ? 1 : 0
     if (still) {
@@ -68,7 +71,8 @@ export const Scene = ({ surfaces, light, still, quality, onPainted, onWake, onQu
 
     let count = 0
     let deepest = 0
-    for (const { body, anchor, target } of surfaces) {
+    let loose = true
+    for (const { body, anchor, target, tether } of surfaces) {
       const a = anchor()?.getBoundingClientRect()
       if (!a || count === MAX_BODIES) continue
       body.age(dt, still)
@@ -85,12 +89,17 @@ export const Scene = ({ surfaces, light, still, quality, onPainted, onWake, onQu
         still ? 0 : currentAt(now, x + to.left - a.left) * 5,
       )
       writeBody(field, count++, body, x, y)
+      if (tether && open && body.since < TEARING_S) {
+        loose = false
+        field.tether.value.set(x + (body.left.value + body.right.value) / 2, y + tether.bottom.value, y + body.top.value, body.since / TEARING_S)
+      }
       if (open) {
         deepest = 1
         u.focus.value.set(x + (body.left.value + body.right.value) / 2, y + (body.top.value + body.bottom.value) / 2)
       }
     }
     field.count.value = count
+    if (loose) field.tether.value.w = 1
     if (still) snap(dive.current, deepest)
     else advance(dive.current, deepest, motion.camera, dt)
 
@@ -107,7 +116,7 @@ export const Scene = ({ surfaces, light, still, quality, onPainted, onWake, onQu
   })
 
   return (
-    <mesh material={water.material} scale={[size.width, size.height, 1]} frustumCulled={false}>
+    <mesh material={organism.material} scale={[size.width, size.height, 1]} frustumCulled={false}>
       <planeGeometry args={[1, 1]} />
     </mesh>
   )

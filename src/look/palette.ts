@@ -1,20 +1,30 @@
-/** Colours by light: clear water and pale wax by day, amber and deep water at dusk. As sRGB hex. */
+/**
+ * Colours by light. Daylight is bone, porcelain and pale resin in a cold
+ * morning; dusk is green-black, lit by a few red and amber lamps. As sRGB hex.
+ */
 export interface Palette {
-  /** Where light falls into the water. */
-  waterLight: string
-  water: string
-  waterDeep: string
-  /** Light bundled by the moving surface above. */
-  caustic: string
-  /** The calm inside of a cell, behind text. */
+  /** The room: its wall, its recesses and the haze that hangs in it. */
+  wall: string
+  recess: string
+  haze: string
+  /** Lamps out of focus. */
+  lampWarm: string
+  lampRed: string
+  lampCold: string
+  /** The even ground behind text. */
   cell: string
-  cellEdge: string
-  wax: string
-  waxDeep: string
-  waxLight: string
-  /** Warm light held by a chosen cell. */
-  glow: string
+  /** Flesh of the cell where it is thin and light shines through. */
+  cellThin: string
+  vessel: string
+  metalDark: string
+  metalLight: string
+  gold: string
+  /** The pod: its shell and the light of the core below it. */
+  shell: string
+  shellDeep: string
+  core: string
   shadow: string
+  sheen: string
   ring: string
 }
 
@@ -22,31 +32,43 @@ export type Light = 'daylight' | 'dusk'
 
 export const palettes: Record<Light, Palette> = {
   daylight: {
-    waterLight: '#f3f6e9',
-    water: '#c9dfd8',
-    waterDeep: '#74a9ab',
-    caustic: '#fffbe9',
-    cell: '#e8f2ea',
-    cellEdge: '#4c8a8c',
-    wax: '#e8b36c',
-    waxDeep: '#c07a37',
-    waxLight: '#fbe3b2',
-    glow: '#f2b866',
-    shadow: '#2f6164',
-    ring: '#0d3d3f',
+    wall: '#cfd2c8',
+    recess: '#8f9a96',
+    haze: '#eef1ea',
+    lampWarm: '#f3c998',
+    lampRed: '#e08a70',
+    lampCold: '#ffffff',
+    cell: '#e6e5d9',
+    cellThin: '#c5a596',
+    vessel: '#a8473f',
+    metalDark: '#2f3432',
+    metalLight: '#eceade',
+    gold: '#b98d4b',
+    shell: '#e3bfa6',
+    shellDeep: '#a8654d',
+    core: '#ff9a6b',
+    shadow: '#2c3634',
+    sheen: '#ffffff',
+    ring: '#7a1410',
   },
   dusk: {
-    waterLight: '#84522a',
-    water: '#1f3a3c',
-    waterDeep: '#0a1d23',
-    caustic: '#d9a05c',
-    cell: '#193a3f',
-    cellEdge: '#071a1f',
-    wax: '#d28f43',
-    waxDeep: '#8f4d1b',
-    waxLight: '#f3c47c',
-    glow: '#c27a30',
-    shadow: '#030b0f',
-    ring: '#f6dfae',
+    wall: '#17332b',
+    recess: '#040b0a',
+    haze: '#24463a',
+    lampWarm: '#c9843a',
+    lampRed: '#d3281c',
+    lampCold: '#3f9c82',
+    cell: '#0f201c',
+    cellThin: '#5a2420',
+    vessel: '#c2352b',
+    metalDark: '#0a0f0d',
+    metalLight: '#a9b7a6',
+    gold: '#b98a3e',
+    shell: '#671d15',
+    shellDeep: '#260907',
+    core: '#e2602a',
+    shadow: '#010403',
+    sheen: '#dff3e4',
+    ring: '#ffd98a',
   },
 }

@@ -1,16 +1,16 @@
 .biome-stage {
-  --biome-ink: #0f2b2b;
-  --biome-ink-soft: #28494a;
-  --biome-wax-ink: #321a06;
-  --biome-ring: #0d3d3f;
-  --biome-ground: #dbe9e1;
-  --biome-cell: #e8f2ea;
-  --biome-wax: #e8b36c;
-  --biome-wax-light: #fbe3b2;
-  --biome-wax-deep: #c07a37;
-  --biome-drop: #ffffffa6;
-  --biome-drop-shade: #2f61645c;
-  --biome-drop-line: #3d6f70;
+  --biome-ink: #121817;
+  --biome-ink-soft: #2b3533;
+  --biome-pod-ink: #240d08;
+  --biome-ring: #7a1410;
+  --biome-ground: #c6cbc2;
+  --biome-cell: #e6e5d9;
+  --biome-pod: #e3bfa6;
+  --biome-pod-deep: #a8654d;
+  --biome-core: #e2582c;
+  --biome-core-light: #ffd9a8;
+  --biome-well: #3a403c;
+  --biome-metal: conic-gradient(from 210deg, #4a4f4b, #f2f1e6 14%, #6d716b 24%, #b98d4b 38%, #3a3f3c 52%, #d9d8cc 68%, #5b605b 82%, #4a4f4b);
 
   position: relative;
   isolation: isolate;
@@ -20,18 +20,18 @@
 }
 
 .biome-stage[data-light='dusk'] {
-  --biome-ink: #f8efdc;
-  --biome-ink-soft: #e4dcc6;
-  --biome-wax-ink: #241103;
-  --biome-ring: #f6dfae;
-  --biome-ground: #16292d;
-  --biome-cell: #193a3f;
-  --biome-wax: #d99a50;
-  --biome-wax-light: #f3c47c;
-  --biome-wax-deep: #9a571f;
-  --biome-drop: #ffffff14;
-  --biome-drop-shade: #02090ca6;
-  --biome-drop-line: #8fa9a2;
+  --biome-ink: #f1ead6;
+  --biome-ink-soft: #cfcdb6;
+  --biome-pod-ink: #ffeedd;
+  --biome-ring: #ffd98a;
+  --biome-ground: #0b1613;
+  --biome-cell: #0f201c;
+  --biome-pod: #671d15;
+  --biome-pod-deep: #260907;
+  --biome-core: #e2602a;
+  --biome-core-light: #ffd08a;
+  --biome-well: #060b0a;
+  --biome-metal: conic-gradient(from 210deg, #161b18, #a9b7a6 14%, #2a312d 24%, #b98a3e 38%, #0c100e 52%, #7d8a7c 68%, #232925 82%, #161b18);
 
   color-scheme: dark;
 }
@@ -66,7 +66,7 @@
 
 .biome-membrane__content {
   position: relative;
-  padding: 2.4rem 5rem 2.5rem 3rem;
+  padding: 2.5rem 6rem 2.5rem 3.2rem;
   /* A click on plain text reaches the toggle below it. */
   pointer-events: none;
 }
@@ -90,13 +90,13 @@
 .biome-seed__core {
   position: relative;
   z-index: 1;
-  min-width: 14rem;
-  min-height: 4.6rem;
+  min-width: 14.5rem;
+  min-height: 4.8rem;
   padding: 1rem 2.6rem 1.1rem;
   border: 0;
   border-radius: 2.4rem;
   background: none;
-  color: var(--biome-wax-ink);
+  color: var(--biome-pod-ink);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -105,7 +105,7 @@
 .biome-seed__content {
   width: fit-content;
   max-width: 100%;
-  margin-top: 1.6rem;
+  margin-top: 2.5rem;
   padding: 2.8rem 3.6rem 2.7rem 3.2rem;
   box-sizing: border-box;
   outline: none;
@@ -137,82 +137,99 @@
   transition: opacity 110ms ease-in;
 }
 
-/* Controls: small drops that fill with wax. They stay native inputs and buttons. */
+/* Controls: valves in metal rings that fill with lit fluid. They stay native inputs and buttons. */
 
-.biome-drop {
+.biome-valve {
   position: relative;
   flex: none;
-  width: 1.6rem;
-  height: 1.6rem;
+  width: 1.7rem;
+  height: 1.7rem;
   margin: 0;
   appearance: none;
-  border: 1.5px solid var(--biome-drop-line);
-  border-radius: 50% 48% 52% 47%;
-  background: radial-gradient(circle at 68% 74%, #fff9 0 8%, #fff0 46%), var(--biome-drop);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #0000 0 0.56rem, #000a 0.58rem 0.64rem, #0000 0.68rem),
+    var(--biome-metal);
   box-shadow:
-    inset 0.16rem 0.2rem 0.32rem var(--biome-drop-shade),
-    0 0.16rem 0.3rem -0.1rem var(--biome-drop-shade);
+    0 0.12rem 0.3rem #0009,
+    inset 0 0 0 1px #0006;
   cursor: pointer;
 }
 
-.biome-drop::before {
+/* The well. */
+.biome-valve::before {
   content: '';
   position: absolute;
-  inset: 0.17rem;
-  border-radius: 52% 48% 47% 53%;
-  background: radial-gradient(circle at 34% 28%, var(--biome-wax-light), var(--biome-wax) 46%, var(--biome-wax-deep));
-  scale: 0;
-  /* A drop falls in, overshoots a little and settles. */
-  transition: scale 520ms linear(0, 0.32 12%, 0.86 28%, 1.09 42%, 1.06 52%, 0.98 70%, 1);
+  inset: 0.29rem;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 24%, #fff9 0 7%, #fff0 26%),
+    radial-gradient(circle at 50% 78%, var(--biome-core-light), var(--biome-core) 58%, #7c1d0c) 0 100% / 100% 0% no-repeat,
+    var(--biome-well);
+  box-shadow: inset 0 0.12rem 0.24rem #000c;
+  /* The fluid rises, swings and settles. */
+  transition:
+    background-size 560ms linear(0, 0.2 12%, 0.82 34%, 1.06 50%, 0.98 70%, 1),
+    box-shadow 560ms ease-out;
 }
 
-.biome-drop:checked::before {
-  scale: 1;
+.biome-valve:checked::before {
+  background-size:
+    auto,
+    100% 100%,
+    auto;
+  box-shadow:
+    inset 0 0.06rem 0.16rem #0007,
+    0 0 0.7rem 0.1rem color-mix(in srgb, var(--biome-core) 62%, #0000);
 }
 
 .biome-action {
   min-height: 2.9rem;
-  padding: 0.45rem 1.5rem 0.5rem;
-  border: 1.5px solid var(--biome-drop-line);
-  border-radius: 1.5rem 1.4rem 1.55rem 1.35rem;
-  background: radial-gradient(120% 90% at 72% 108%, #fff8, #fff0 60%), var(--biome-drop);
-  box-shadow:
-    inset 0 0.18rem 0.4rem -0.1rem var(--biome-drop-shade),
-    0 0.3rem 0.5rem -0.25rem var(--biome-drop-shade);
+  padding: 0.45rem 1.4rem 0.5rem;
+  border: 3px solid #0000;
+  border-radius: 1.5rem 1.2rem 1.6rem 1.15rem;
+  background:
+    linear-gradient(var(--biome-cell), var(--biome-cell)) padding-box,
+    var(--biome-metal) border-box;
+  box-shadow: 0 0.25rem 0.5rem -0.15rem #000a;
   color: inherit;
   font: inherit;
   cursor: pointer;
   transition:
     border-radius 700ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    scale 500ms linear(0, 0.4 16%, 1.12 40%, 0.97 66%, 1);
+    scale 500ms linear(0, 0.4 16%, 1.12 40%, 0.97 66%, 1),
+    box-shadow 500ms ease-out;
 }
 
-.biome-action--wax {
-  border-color: transparent;
+.biome-action--lit {
   background:
-    radial-gradient(90% 60% at 32% 8%, var(--biome-wax-light), #fff0 72%),
-    linear-gradient(var(--biome-wax), color-mix(in srgb, var(--biome-wax) 78%, var(--biome-wax-deep)));
-  box-shadow:
-    inset 0 -0.2rem 0.45rem -0.1rem var(--biome-wax-deep),
-    0 0.35rem 0.6rem -0.25rem var(--biome-drop-shade);
-  color: var(--biome-wax-ink);
+    radial-gradient(60% 34% at 30% 8%, #fff5, #fff0) padding-box,
+    radial-gradient(90% 70% at 60% 118%, color-mix(in srgb, var(--biome-core) 55%, #0000), #0000) padding-box,
+    linear-gradient(var(--biome-pod), color-mix(in srgb, var(--biome-pod) 80%, var(--biome-pod-deep))) padding-box,
+    var(--biome-metal) border-box;
+  color: var(--biome-pod-ink);
   font-weight: 600;
 }
 
-.biome-stage[data-light='dusk'] :is(.biome-drop, .biome-action:not(.biome-action--wax)) {
-  background-image: radial-gradient(120% 90% at 72% 108%, #ffffff24, #fff0 60%);
-}
-
 .biome-action:hover {
-  border-radius: 1.3rem 1.6rem 1.3rem 1.65rem;
+  border-radius: 1.2rem 1.6rem 1.2rem 1.65rem;
   scale: 1.03;
+  box-shadow: 0 0.25rem 1rem -0.1rem color-mix(in srgb, var(--biome-core) 60%, #0000);
 }
 
 .biome-action:active {
   scale: 0.97;
 }
 
-:is(.biome-drop, .biome-action):focus-visible {
+/* Small technical lettering. Decoration only: hide it from screen readers. */
+.biome-tag {
+  font: 500 0.6875rem/1.35 ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--biome-ink-soft);
+}
+
+:is(.biome-valve, .biome-action):focus-visible {
   outline: 3px solid var(--biome-ring);
   outline-offset: 3px;
 }
@@ -238,11 +255,11 @@
   }
 
   .biome-membrane:has([aria-pressed='true']) {
-    box-shadow: inset -0.7rem 0 0 -0.1rem var(--biome-wax);
+    box-shadow: inset -0.7rem 0 0 -0.1rem var(--biome-pod);
   }
 
   .biome-seed__core {
-    background: var(--biome-wax);
+    background: var(--biome-pod);
   }
 
   :is(.biome-membrane__control, .biome-seed__core):focus-visible {
@@ -258,11 +275,11 @@
     border: 1px solid;
   }
 
-  .biome-drop {
+  .biome-valve {
     appearance: auto;
   }
 
-  .biome-drop::before {
+  .biome-valve::before {
     content: none;
   }
 }

@@ -8,8 +8,8 @@ const wanted = query.get('quality')
 const quality = wanted === 'high' || wanted === 'medium' || wanted === 'low' ? wanted : 'auto'
 
 const plants = [
-  { name: 'Fern by the window', short: 'fern', note: 'Two new fronds since Tuesday, still rolled up. The soil is dry two fingers deep.' },
-  { name: 'Basil on the sill', short: 'basil', note: 'Leaning towards the glass.' },
+  { name: 'Fern by the window', short: 'fern', tag: 'Cell 014 / 21.4 °C / 0.31 bar', note: 'Two new fronds since Tuesday, still rolled up. The soil is dry two fingers deep.' },
+  { name: 'Basil on the sill', short: 'basil', tag: 'Cell 022 / 19.8 °C / 0.27 bar', note: 'Leaning towards the glass.' },
 ] as const
 
 const amounts = ['A sip', 'A glass', 'A good soak'] as const
@@ -26,13 +26,13 @@ const Watering = ({ plant, onDone, onCancel }: { plant: string; onDone: (amount:
         <legend>How much for the {plant}?</legend>
         {amounts.map((amount) => (
           <label key={amount} className="choice">
-            <input className="biome-drop" type="radio" name={name} value={amount} defaultChecked={amount === amounts[1]} />
+            <input className="biome-valve" type="radio" name={name} value={amount} defaultChecked={amount === amounts[1]} />
             {amount}
           </label>
         ))}
       </fieldset>
       <div className="actions">
-        <button type="submit" className="biome-action biome-action--wax">
+        <button type="submit" className="biome-action biome-action--lit">
           Water it
         </button>
         <button type="button" className="biome-action" onClick={onCancel}>
@@ -54,21 +54,26 @@ export const App = () => {
     <BiomeStage light={light} forceWebGL={query.get('renderer') === 'webgl'} quality={quality}>
       <main className="garden">
         <header>
-          <h1>What needs you today</h1>
+          <div>
+            <h1>What needs you today</h1>
+            <p className="biome-tag" aria-hidden="true">
+              Ward 3 &nbsp;/&nbsp; 2 of 40 awake &nbsp;/&nbsp; cycle 7,304
+            </p>
+          </div>
           <div className="settings">
             <label>
-              <input className="biome-drop" type="checkbox" checked={light === 'dusk'} onChange={(e) => setLight(e.target.checked ? 'dusk' : 'daylight')} />
+              <input className="biome-valve" type="checkbox" checked={light === 'dusk'} onChange={(e) => setLight(e.target.checked ? 'dusk' : 'daylight')} />
               Dusk
             </label>
             <label>
-              <input className="biome-drop" type="checkbox" checked={timing} onChange={(e) => setTiming(e.target.checked)} />
+              <input className="biome-valve" type="checkbox" checked={timing} onChange={(e) => setTiming(e.target.checked)} />
               Frame time
             </label>
           </div>
         </header>
 
         <div className="plants">
-          {plants.map(({ name, short, note }) => (
+          {plants.map(({ name, short, tag, note }) => (
             <Membrane
               key={short}
               label={name}
@@ -76,6 +81,9 @@ export const App = () => {
               onSelect={() => setChosen((c) => (c === short ? null : short))}
               onDismiss={() => setChosen((c) => (c === short ? null : c))}
             >
+              <p className="biome-tag" aria-hidden="true">
+                {tag}
+              </p>
               <h2>{name}</h2>
               <p>{note}</p>
               <p className="mark">{chosen === short ? 'In your care now' : 'Choose to care for it'}</p>
@@ -84,7 +92,7 @@ export const App = () => {
         </div>
 
         <div className="bed">
-          <Seed label={`Water the ${plant}`}>
+          <Seed label={`Water the ${plant}`} onOpenChange={(open) => open && setNews('')}>
             {({ fold }) => (
               <Watering
                 plant={plant}

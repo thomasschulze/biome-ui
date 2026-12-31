@@ -10,6 +10,8 @@ export interface Surface {
   anchor: () => HTMLElement | null
   /** Where the surface should be, in viewport pixels. */
   target: () => Rect | null
+  /** The body it comes from and is tied to while it leaves. */
+  tether?: Body
 }
 
 export type Backend = 'WebGPU' | 'WebGL2' | 'none'
