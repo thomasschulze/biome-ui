@@ -25,9 +25,9 @@ export const FrameTime = () => {
   }, [])
 
   return (
-    <output className="timing" aria-live="off">
+    <p className="timing">
       {backend}
       {stats && `, ${stats.fps.toFixed(0)} fps, ${stats.median.toFixed(1)} ms median, ${stats.p95.toFixed(1)} ms p95`}
-    </output>
+    </p>
   )
 }

@@ -135,13 +135,13 @@ export const createSurface = (kind: SurfaceKind, grain: number, climate: Climate
     const flesh = texture(tissue, p.div(330).add(u.grain.mul(0.17)))
     const net = smoothstep(0.2, 0, texture(tissue, p.div(210).add(u.grain.mul(0.31))).g).mul(0.26)
     // Veins step back behind the text and show where the leaf is empty.
-    const quiet = mix(float(1), float(0.5), smoothstep(14, 60, deep))
+    const quiet = mix(float(1), mix(float(0.5), float(0.3), dusk), smoothstep(10, 40, deep))
     const veins = max(max(midrib, branch), net).mul(quiet)
 
     // Uneven, as flesh is: the light that shines through the rim comes and goes along it.
     const thin = exp(deep.negate().div(flesh.b.mul(26).add(5)))
     const young = smoothstep(46, 22, min(u.half.x, u.half.y))
-    const grown = mix(colour('leaf'), colour('leafEdge'), thin.mul(0.7).add(u.selected.mul(0.16)))
+    const grown = mix(colour('leaf'), colour('leafEdge'), thin.mul(0.7).add(u.selected.mul(0.1)))
     const base = mix(grown, colour('germ'), young.mul(0.8))
     const cloudy = base.mul(flesh.r.sub(0.5).mul(0.2).add(1))
     const veined = mix(cloudy, colour('leafVein'), veins.mul(0.6))
@@ -152,7 +152,18 @@ export const createSurface = (kind: SurfaceKind, grain: number, climate: Climate
     const gathered = near(p, u.at, 120).mul(u.attention).mul(mix(float(0.3), float(0.13), dusk))
     const through = mix(shaded, colour('light'), thin.mul(max(facing, 0)).mul(0.32).add(gathered))
     const skin = smoothstep(2.6, 0, deep).mul(0.2)
-    return mix(through, colour('shadow'), skin)
+    const skinned = mix(through, colour('shadow'), skin)
+
+    // A chosen leaf holds a drop of dew near its tip. A drop is a lens: dark on the side of the light, bright opposite.
+    const w = p.sub(u.half.sub(vec2(44, 34)))
+    const size = u.selected.mul(10).add(0.001)
+    const drop = length(w.mul(vec2(1, 1.1))).sub(size)
+    const wet = smoothstep(0.7, -0.7, drop).mul(smoothstep(0.05, 0.3, u.selected))
+    const cast = smoothstep(7, -3, length(w.sub(vec2(2.5, 4.5))).sub(size)).mul(u.selected).mul(0.34)
+    const lens = mix(colour('shadow'), colour('light'), smoothstep(-0.9, 1.1, dot(w, vec2(0.55, 0.83)).div(size)))
+    const glint = smoothstep(2.6, 1.2, length(w.add(vec2(3.2, 4))))
+    const water = mix(mix(skinned, lens, 0.5), vec3(1, 1, 1), glint.mul(0.9))
+    return mix(mix(skinned, colour('shadow'), cast), water, wet)
   }
 
   const husk = (p: V2, d: Num, slope: V2): V3 => {

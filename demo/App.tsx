@@ -61,7 +61,6 @@ export const App = () => {
               <input type="checkbox" checked={timing} onChange={(e) => setTiming(e.target.checked)} />
               Frame time
             </label>
-            {timing && <FrameTime />}
           </div>
         </header>
 
@@ -99,6 +98,7 @@ export const App = () => {
           </p>
         </div>
       </main>
+      {timing && <FrameTime />}
     </BiomeStage>
   )
 }

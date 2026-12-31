@@ -7,6 +7,7 @@ export default defineConfig(
   globalIgnores(['dist', 'test-results', 'playwright-report']),
   js.configs.recommended,
   { files: ['**/*.{ts,tsx}'], extends: [tseslint.configs.strict] },
+  { files: ['tests/**/*.ts'], rules: { '@typescript-eslint/no-non-null-assertion': 'off' } },
   {
     files: ['src/**/*.{ts,tsx}', 'demo/**/*.{ts,tsx}'],
     extends: [hooks.configs.flat.recommended],
