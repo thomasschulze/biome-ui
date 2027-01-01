@@ -92,6 +92,8 @@ A and C still play a script: Enter or a click is the gesture, the pointer at the
   the browser. The row stands 5 cm further right than before, to leave room for the words. If the window, the light or the
   sideboard in `room.py` changes, these pictures have to be made again. `shelf_*`, `row_*` and `ball_*` are there for `overcast` and
   `evening` too, and are blended with the sunny day as the pictures of the room are, so that book and row stand in the weather of the window.
+- **Where it is computed:** only triangles that may reach into the picture of the sideboard carry the sharper picture and the light of
+  the books (`part` of `Room.tsx`, `onShelf` in `shelf.ts`); the rest of the room costs what it did without them.
 - **The book as a body** (`src/licht/books/pose.ts`): everything is drawn in the plane across the book and pulled up to its
   height. Boards turn on their joints, the back is round and lies down as the book opens, leaves keep their length, rise steeply out of the
   fold and bend over, and so the cut slants as on a real open book. Eight leaves fall one after the other: the edge that is picked up leads,

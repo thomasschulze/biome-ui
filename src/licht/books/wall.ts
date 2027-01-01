@@ -41,7 +41,7 @@ const rippling = (p: N) => net(vec2(p.x.mul(34).add(p.z.mul(20)), p.y.mul(30)), 
 /** The light the assistant gathers at the books: on the spines, and then around the open book, which casts its shadow. */
 export const gathered: N = Fn(([p, n]: N[]) => {
   const l = vec3(0).toVar()
-  If(near.node.greaterThan(0.0005).and(p.z.lessThan(-3.0)).and(p.z.greaterThan(-3.75)).and(p.y.greaterThan(0.43)), () => {
+  If(near.node.greaterThan(0.0005).and(p.z.lessThan(-3.0)).and(p.z.greaterThan(-3.75)).and(p.y.greaterThan(0.38)), () => {
     const ripple = rippling(p).toVar()
     const along = p.x.sub(lights.beam).div(0.052)
     const high = smoothstep(0.43, 0.46, p.y).mul(smoothstep(0.72, 0.60, p.y))
@@ -56,7 +56,7 @@ export const gathered: N = Fn(([p, n]: N[]) => {
       const above = abs(hit.y.sub(row.board + 0.097)).sub(0.097)
       const cast = smoothstep(blur, blur.negate(), beside).mul(smoothstep(blur, blur.negate(), above)).mul(step(0.0005, depth)).mul(standing)
       const facing = max(dot(n, from).add(0.10), 0)
-      l.addAssign(vec3(...WARM).mul(pool(p, ripple)).mul(facing).mul(open.node).mul(away.node.mul(0.6).oneMinus()).mul(cast.mul(0.92).oneMinus()).mul(0.42))
+      l.addAssign(vec3(...WARM).mul(pool(p, ripple)).mul(facing).mul(open.node).mul(away.node.mul(0.6).oneMinus()).mul(cast.mul(0.92).oneMinus()).mul(smoothstep(0.385, 0.435, p.y)).mul(0.42))
     })
   })
   return l
@@ -81,8 +81,8 @@ const stood: N = Fn(([p]: N[]) => {
       const soft = f.w.add(0.007)
       const held = float(0.007).div(soft)
       // The dark line where it touches, and the wide shade before something as high as a book.
-      s.mulAssign(exp(off.div(soft).negate()).mul(held).mul(0.62).oneMinus())
-      s.mulAssign(exp(off.div(0.045).negate()).mul(held).mul(step(0.012, f.z)).mul(0.55).oneMinus())
+      s.mulAssign(exp(off.div(soft).negate()).mul(held).mul(0.82).oneMinus())
+      s.mulAssign(exp(off.div(0.045).negate()).mul(held).mul(step(0.012, f.z)).mul(0.62).oneMinus())
     }
   })
   return s
