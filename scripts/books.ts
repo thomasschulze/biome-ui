@@ -2,16 +2,16 @@
  * Has sketch B read aloud as a person would, on the real clock, from the recordings or with a stand-in for the browser's voice
  * that notes what it is given and answers with the events of the Web Speech API. Prints what happened.
  *
- * node scripts/books.ts <address> <folder> <record|marks|plain|none> <hand|speech|all> [quality]
+ * node scripts/books.ts <address> <folder> <record|marks|plain|none> <hand|speech|all> [quality] [books]
  *
- * hand: gaze, click, keys; speech: everything by sentences; all: each book in turn, looks for its sound, a pause and its last word.
+ * hand: gaze, click, keys; speech: everything by sentences; all: each book in turn, looks for its sound, a pause and its last word; [books] picks some, such as 0,1.
  * record: the recordings are played; else the browser cannot play them and its own voice reads:
  * marks: the voice tells each word; plain: only start and end; none: there is no German voice.
  */
 import { mkdir } from 'node:fs/promises'
 import { launch } from './browser.ts'
 
-const [address = 'http://localhost:5173', folder = 'film', kind = 'record', part = 'hand', quality = 'low'] = process.argv.slice(2)
+const [address = 'http://localhost:5173', folder = 'film', kind = 'record', part = 'hand', quality = 'low', some = '0,1,2,3'] = process.argv.slice(2)
 await mkdir(folder, { recursive: true })
 const browser = await launch()
 const page = await browser.newPage({ viewport: { width: 480, height: 270 } })
@@ -143,6 +143,7 @@ if (part === 'hand') {
   await until('everything back', 'l.focus === "rest" && l.open === 0 && l.script === 0 && l.near === 0')
 } else if (part === 'all') {
   for (const [i, name] of ['Mondnacht', 'Sterntaler', 'Panther', 'Lattenzaun'].entries()) {
+    if (!some.includes(String(i))) continue
     await say(`Lies ${name}`)
     await until(`${name} begins`, `l.chosen === ${i} && l.word >= 2`)
     const a = await sound()
