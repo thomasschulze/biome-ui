@@ -7,10 +7,11 @@ import { directionTo, type Light } from '../room/light.ts'
 import { TABLE } from '../room/places.ts'
 import { now } from '../story/story.ts'
 import { T, type N } from '../tsl.ts'
-import { ASIDE, DEPTH, HALF, HEIGHT, inBeam, RAIN, xOf } from './day.ts'
+import { DEPTH, HALF, HEIGHT, inBeam, xOf } from './day.ts'
 import { tides } from './director.ts'
 import { sharpness } from './quality.ts'
-import { cast, distance, DROPS, drops, storm, sunward } from './water.ts'
+import { weather } from './weather.ts'
+import { cast, distance, DROPS, drops, rings, rippled, storm, sunward } from './water.ts'
 
 const { Fn, If, Loop, Break, Discard, vec3, vec4, float, mix, step, smoothstep, dot, length, max, min, normalize, refract, reflect, exp, positionWorld, cameraPosition, cameraViewMatrix, cameraNear, cameraFar, viewZToPerspectiveDepth } = T
 
@@ -71,6 +72,10 @@ const waterOf = (light: Light, steps: number): MeshBasicNodeMaterial => {
     const p = eye.add(v.mul(at)).toVar()
     const n = skin(p).toVar()
     const s = storm(p.x).toVar()
+    If(s.greaterThan(0.02).and(n.y.greaterThan(0.1)), () => {
+      const tilt = rippled(p).toVar()
+      n.assign(normalize(n.sub(vec3(tilt.x, 0, tilt.y))))
+    })
     const inside = normalize(refract(v, n, 1 / DENSITY)).toVar()
     const way = float(0.003).toVar()
     Loop(12, () => {
@@ -114,11 +119,9 @@ const box = new BoxGeometry(BOX.w, BOX.h, BOX.d).translate(BOX.x, BOX.y, BOX.z)
 
 const fract = (x: number) => x - Math.floor(x)
 
-/** Drops that part from the stream and join it again further on, and those the rain throws up. */
+/** Drops that part from the stream and join it again further on. */
 const move = (life: number): void => {
   const open = tides.day.value
-  const rain = tides.rain.value * (1 - 0.45 * tides.dry.value)
-  const fallsAt = RAIN + ASIDE * tides.dry.value
   const surface = (x: number) => HEIGHT + 0.014 * Math.sin(x * 4 + life * 0.7)
   drops.forEach((d: Vector4, i) => {
     if (i < 4) {
@@ -131,24 +134,15 @@ const move = (life: number): void => {
       const high = Math.sin(k * Math.PI)
       const size = 0.0085 + 0.0022 * (i % 3)
       d.set(x, surface(x) + 0.010 + (0.055 + 0.012 * i) * high, DEPTH + side * 0.022 * high, open > 0.9 ? size * Math.min(1, high * 3) - 0.012 * (1 - Math.min(1, high * 3)) : -1)
-    } else if (i < 9) {
-      // Up fast, down fast, as a splash does.
-      const long = 0.62 + 0.11 * (i - 4)
-      const turn = life / long + i * 0.37
-      const k = fract(turn)
-      const r = fract(Math.sin(Math.floor(turn) * 12.9 + i * 78.2) * 43758.5)
-      const x = fallsAt + (r - 0.5) * 0.12 + (r - 0.5) * 0.06 * k
-      const high = 4 * k * (1 - k)
-      d.set(x, surface(x) + 0.036 + 0.060 * high * (0.5 + r), DEPTH + 0.05 * (fract(r * 7.3) - 0.3) * (0.4 + k), rain > 0.05 ? 0.0055 * rain * Math.min(1, high * 2.5) - 0.006 * (1 - Math.min(1, high * 2.5)) : -1)
     }
   })
-  leaving(drops[9] as Vector4, surface)
+  leaving(drops[4] as Vector4, surface)
   // Beads that run off the threads at both ends and are drawn back.
-  for (let i = 10; i < DROPS; i++) {
-    const side = i % 2 ? 1 : -1
-    const k = 0.5 + 0.5 * Math.sin(life * (0.55 + 0.13 * (i - 10)) + i * 1.9)
-    const x = side * (HALF - 0.05 + (i < 12 ? 0.02 : 0.055) + 0.05 * k)
-    ;(drops[i] as Vector4).set(x, surface(x) + 0.006 * Math.sin(life * 0.9 + i), DEPTH + 0.03 * Math.sin(x * 3.1 + 1 + life * 0.3), open > 0.93 ? (i < 12 ? 0.0095 : 0.006) * (open - 0.93) / 0.07 : -1)
+  for (let i = 5; i < DROPS; i++) {
+    const side = i % 2 ? -1 : 1
+    const k = 0.5 + 0.5 * Math.sin(life * (0.55 + 0.13 * (i - 5)) + (i + 5) * 1.9)
+    const x = side * (HALF - 0.05 + (i < 7 ? 0.02 : 0.055) + 0.05 * k)
+    ;(drops[i] as Vector4).set(x, surface(x) + 0.006 * Math.sin(life * 0.9 + i + 5), DEPTH + 0.03 * Math.sin(x * 3.1 + 1 + life * 0.3), open > 0.93 ? (i < 7 ? 0.0095 : 0.006) * (open - 0.93) / 0.07 : -1)
   }
 }
 
@@ -166,6 +160,11 @@ export const Stream = ({ light, steps }: { light: Light; steps: number }) => {
   useFrame(() => {
     if (mesh.current) mesh.current.visible = tides.day.value > 0.0005
     move(now.life.value as number)
+    weather.rings.list.forEach((r, i) => {
+      const age = weather.life - r.at
+      const k = Math.min(1, age / 0.42)
+      rings[i]?.set(r.x, r.z, age, 0.75 * Math.min(1, r.size / 0.0028) * (1 - k) ** 1.5)
+    })
   })
   return <mesh ref={mesh} geometry={box} material={material} frustumCulled={false} renderOrder={4} />
 }

@@ -9,17 +9,35 @@ import { now } from '../story/story.ts'
 import { T, type N } from '../tsl.ts'
 import { ASIDE, CAST, DEPTH, EVENTS, HALF, HEIGHT, inBeam, RAIN, SEED, SUN, xOf } from './day.ts'
 import { tides } from './director.ts'
+import { RINGS } from './weather.ts'
 
-const { Fn, vec2, vec3, vec4, float, mix, smoothstep, sin, cos, length, max, min, abs, dot, exp } = T
+const { Fn, Loop, vec2, vec3, vec4, float, mix, smoothstep, sin, cos, length, max, min, abs, dot, exp } = T
 
 const life = now.life
 const open = tides.day.node as N
 const rain = tides.rain.node as N
 
-export const DROPS = 14
+export const DROPS = 9
 /** Droplets beside the stream: place and radius. A negative radius is no droplet yet. */
 export const drops = Array.from({ length: DROPS }, () => new Vector4(0, 0, 0, -1))
 const dropNodes = uniformArray(drops, 'vec4') as N
+
+/** Rings where drops have landed: place (x, z), age in seconds and height. */
+export const rings = Array.from({ length: RINGS }, () => new Vector4(0, 0, 9, 0))
+const ringNodes = uniformArray(rings, 'vec4') as N
+/** How much they tilt the skin of the water: a few short waves that run outwards and die away. */
+export const rippled: N = Fn(([p]: N[]) => {
+  const tilt = vec2(0).toVar()
+  Loop(RINGS, ({ i }: { i: N }) => {
+    const r = ringNodes.element(i)
+    const way = p.xz.sub(r.xy).toVar()
+    const d = length(way).max(0.0005).toVar()
+    const off = d.sub(r.z.mul(0.17)).toVar()
+    const wave = sin(off.mul(820)).mul(exp(off.div(0.0058).pow(2).negate())).mul(r.w)
+    tilt.addAssign(way.div(d).mul(wave))
+  })
+  return tilt
+})
 
 const bump = (x: N, at: number, wide: number): N => x.sub(at).div(wide).pow(2).negate().exp()
 /** Where the rain falls now, and how much is left of it. */
@@ -66,7 +84,7 @@ export const distance: N = Fn(([p]: N[]) => {
   // Small waves that run along; where it rains they are short, steep and restless.
   const slow = sin(p.x.mul(47).sub(life.mul(2.1)).add(sin(p.z.mul(40).add(life)).mul(1.3)).add(p.y.mul(22)))
   const quick = sin(p.x.mul(171).add(life.mul(9)).add(sin(p.z.mul(120).sub(life.mul(5))).mul(1.6))).mul(sin(p.y.mul(150).add(p.z.mul(133)).sub(life.mul(8))))
-  d.subAssign(slow.mul(0.0014).add(sin(p.x.mul(83).sub(life.mul(3.7)).add(p.z.mul(70))).mul(0.0007)).mul(smoothstep(0.008, 0.025, thick(x))).add(quick.mul(s).mul(0.0022)))
+  d.subAssign(slow.mul(0.0014).add(sin(p.x.mul(83).sub(life.mul(3.7)).add(p.z.mul(70))).mul(0.0007)).mul(smoothstep(0.008, 0.025, thick(x))).add(quick.mul(s).mul(0.0007)))
   for (let i = 0; i < DROPS; i++) {
     const b = dropNodes.element(i)
     d.assign(smin(d, length(p.sub(b.xyz)).sub(b.w), 0.02))

@@ -10,6 +10,7 @@ import { EYE } from '../room/places.ts'
 import { now } from '../story/story.ts'
 import { hash21, T, type N } from '../tsl.ts'
 import { Director, Film, stage } from './director.ts'
+import { over, sharpAt } from './Shower.tsx'
 import { LEVELS, pace, sharpness, type Quality } from './quality.ts'
 import { writeSpeech } from './speech.ts'
 
@@ -36,7 +37,9 @@ export const Picture = ({ quality }: { quality: Quality }) => {
     const picture = pass(scene, camera, { samples: level.samples })
     const flat = picture.getTextureNode('output')
     // Sharp for about a hand's breadth around what the person looks at, softer the further away.
-    const c = level.depthOfField ? (dof(flat, picture.getViewZNode(), far as N, float(1.7) as N, float(1.15) as N) as N) : flat
+    const room = level.depthOfField ? (dof(flat, picture.getViewZNode(), far as N, float(1.7) as N, float(1.15) as N) as N) : flat
+    const rain = pass(over, camera, { samples: 0, depthBuffer: false }).getTextureNode('output')
+    const c = vec4(room.rgb.mul(rain.a.oneMinus()).add(rain.rgb), 1) as N
     const shine = bloom(c, 0.16, 0.55, 1.25) as N
     const at = uv()
     let x: N = c.rgb.add(shine.rgb)
@@ -55,9 +58,12 @@ export const Picture = ({ quality }: { quality: Quality }) => {
   useFrame(
     (_, delta) => {
       let d = stage.director
-      if (film.time !== null) d = filmed.at(film.time)
+      if (film.time !== null) {
+        filmed.act = film.act
+        d = filmed.at(film.time)
+      }
       else d.step(Math.min(delta, 0.05), stage.calm)
-      const { yaw, pitch, fov, far: focus } = d.view
+      const { yaw, pitch, fov, far: focus } = film.view ?? d.view
       const life = now.life.value as number
       const sway = stage.calm
       camera.position.set(EYE.x + Math.sin(life * 0.5) * 0.010 * sway, EYE.y + Math.sin(life * 0.8) * 0.005 * sway, EYE.z)
@@ -70,6 +76,7 @@ export const Picture = ({ quality }: { quality: Quality }) => {
       camera.updateProjectionMatrix()
       camera.updateMatrixWorld()
       far.value = focus.value
+      sharpAt.value = Math.max(focus.value, 1.8)
       sharpness.value = (size.height * dpr) / (2 * Math.tan(MathUtils.degToRad(camera.fov) / 2))
       eyes.camera = camera
     },

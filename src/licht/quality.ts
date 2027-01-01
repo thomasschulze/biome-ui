@@ -7,9 +7,9 @@ export const QUALITIES: readonly Quality[] = ['high', 'medium', 'low']
 
 /** What each level pays for. The light, the water and the words are the same in all of them. */
 export const LEVELS = {
-  high: { dpr: 1.5, samples: 4, depthOfField: true, beam: 14, dust: 420, march: 26 },
-  medium: { dpr: 1, samples: 4, depthOfField: false, beam: 8, dust: 220, march: 20 },
-  low: { dpr: 0.75, samples: 0, depthOfField: false, beam: 0, dust: 0, march: 14 },
+  high: { dpr: 1.5, samples: 4, depthOfField: true, beam: 14, dust: 420, march: 26, cloud: 26, drops: 7000 },
+  medium: { dpr: 1, samples: 4, depthOfField: false, beam: 8, dust: 220, march: 20, cloud: 18, drops: 4500 },
+  low: { dpr: 0.75, samples: 0, depthOfField: false, beam: 0, dust: 0, march: 14, cloud: 12, drops: 2500 },
 } as const satisfies Record<Quality, object>
 
 /** Milliseconds from picture to picture and, where the browser tells, those the graphics card worked. */
