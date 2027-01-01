@@ -110,7 +110,7 @@ const waterOf = (light: Light, steps: number): MeshBasicNodeMaterial => {
     // At a flat angle the light stays in and is thrown back.
     const thrown = mix(reflect(inside, n2.negate()), bent, step(0.1, length(bent)))
     // Less bent than in truth, so the room stays to be seen through it and it does not turn to glass.
-    const out = normalize(mix(thrown, v, 0.54)).toVar()
+    const out = normalize(mix(thrown, v, 0.42)).toVar()
     const c = behind(light, p2, out).toVar()
     // Clear, a little green-blue where it is deep; heavy and dark under the rain.
     const thickness = way.min(0.12)
@@ -123,12 +123,12 @@ const waterOf = (light: Light, steps: number): MeshBasicNodeMaterial => {
     const noon = p2.sub(vec3(xOf(12), HEIGHT, DEPTH)).length().div(0.034).pow(2).negate().exp()
     c.addAssign(vec3(1, 0.86, 0.60).mul(noon).mul(1.5).mul(smoothstep(0.7, 1, tides.day.node)))
     const face = max(dot(n, v.negate()), 0)
-    const mirror = float(0.02).add(face.oneMinus().pow(5).mul(0.55)).toVar()
+    const mirror = float(0.02).add(face.oneMinus().pow(4).mul(0.8)).toVar()
     const back = reflect(v, n).toVar()
-    c.assign(mix(c, light.seen(mirrored(back), float(4)), mirror))
+    c.assign(mix(c, light.seen(mirrored(back), float(3)), mirror))
     c.addAssign(vec3(1, 0.95, 0.86).mul(sunward(back).pow(160)).mul(9).mul(inBeam(p, 0.05)).mul(calm))
     // Towards its edge a thin skin of water, not a rim of glass.
-    return vec4(c, cover.mul(smoothstep(0, 0.6, face).mul(0.35).add(0.65)))
+    return vec4(c, cover.mul(smoothstep(0, 0.6, face).mul(0.18).add(0.82)))
   })()
   // For the depth of field it is enough to know that the water hangs where the stream does.
   const u = positionWorld.sub(cameraPosition)

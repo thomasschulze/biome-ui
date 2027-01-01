@@ -87,13 +87,15 @@ const Drops = ({ light }: { light: Light }) => {
       // It trembles as it falls (Garg and Nayar 2006), some 340 times a second for a millimetre, less for more.
       const turns = float(342 * SHUTTER).mul(D.mul(1000).max(0.6).pow(-1.5)).min(9)
       const s = q.y.div(L.add(W)).add(0.5)
-      const wave = sin(s.mul(turns).add(f).mul(6.283).add(u.mul(1.1)))
-      const second = sin(s.mul(turns).mul(1.7).add(f.mul(5.3)).mul(6.283).sub(u.mul(0.8)))
+      // Where the trembling is faster than the eye can part, only its mean is left.
+      const slow = smoothstep(6, 2, turns)
+      const wave = slow.mul(sin(s.mul(turns).add(f).mul(6.283).add(u.mul(1.1))))
+      const second = slow.mul(sin(s.mul(turns).mul(1.7).add(f.mul(5.3)).mul(6.283).sub(u.mul(0.8))))
       const moving = smoothstep(0.8, 3, L.div(D)).mul(alone)
       const up = q.y.div(W).mul(2).clamp(-1, 1)
       const turned = mix(smoothstep(0.35, -0.55, up), wave.mul(0.22).add(second.mul(0.12)).add(0.52), moving)
       const c = mix(floor.mul(0.7), sky, turned).toVar()
-      const spark = mix(exp(length(vec2(u.sub(0.25), up.add(0.35))).div(0.33).pow(2).negate()).mul(3), wave.mul(0.5).add(0.5).pow(5).mul(f.mul(7.7).fract().mul(4)).mul(exp(u.sub(0.2).div(0.5).pow(2).negate())), moving)
+      const spark = mix(exp(length(vec2(u.sub(0.25), up.add(0.35))).div(0.33).pow(2).negate()).mul(3), mix(float(0.25), wave.mul(0.5).add(0.5).pow(5), slow).mul(f.mul(7.7).fract().mul(4)).mul(exp(u.sub(0.2).div(0.5).pow(2).negate())), moving)
       c.addAssign(vec3(1, 0.93, 0.80).mul(spark).mul(sun.mul(0.85).add(0.12)))
       return vec4(c.mul(cover), cover)
     })()
@@ -139,8 +141,8 @@ const Crowns = ({ light }: { light: Light }) => {
     const [k, size, f] = [o.x, o.y, o.z]
     const shape = Fn(([a, high]: N[]) => {
       const open = size.mul(k.sqrt().mul(3.0).add(0.8))
-      const fingers = sin(a.mul(f.mul(4).floor().add(7)).add(f.mul(40))).mul(0.5).add(0.5)
-      const rim = fingers.mul(fingers).mul(0.22).add(sin(a.mul(3).add(f.mul(17))).mul(0.13)).add(0.66)
+      const fingers = sin(a.mul(f.mul(4).floor().add(5)).add(f.mul(40))).mul(0.5).add(0.5)
+      const rim = fingers.mul(0.16).add(sin(a.mul(3).add(f.mul(17))).mul(0.10)).add(0.74)
       const tall = size.mul(4.2).mul(k.oneMinus().mul(k).mul(4).pow(0.7)).mul(rim)
       const r = open.mul(high.mul(high).mul(0.42).add(1))
       return vec3(a.cos().mul(r), high.mul(tall), a.sin().mul(r))
@@ -157,8 +159,8 @@ const Crowns = ({ light }: { light: Light }) => {
       const v = normalize(positionWorld.sub(cameraPosition)).toVar()
       const nn = normalize(normal).toVar()
       const face = abs(dot(nn, v))
-      const sheet = face.oneMinus().pow(1.4).mul(0.6).add(0.22).add(smoothstep(0.75, 1, high).mul(0.20)).mul(smoothstep(1, 0.6, age)).mul(smoothstep(0, 0.35, high)).toVar()
-      const c = light.seen(mirrored(reflect(v, nn)), float(3)).mul(1.1).add(vec3(1, 0.93, 0.8).mul(max(dot(reflect(v, nn), TOWARDS), 0).pow(24).add(smoothstep(0.8, 1, high).mul(0.3)).mul(sun).mul(1.4)))
+      const sheet = face.oneMinus().pow(1.4).mul(0.5).add(0.24).add(smoothstep(0.6, 1, high).mul(0.08)).mul(smoothstep(1, 0.6, age)).mul(smoothstep(0, 0.35, high)).toVar()
+      const c = light.seen(mirrored(reflect(v, nn)), float(3)).mul(1.1).add(vec3(1, 0.93, 0.8).mul(max(dot(reflect(v, nn), TOWARDS), 0).pow(24).add(smoothstep(0.5, 1, high).mul(0.15)).mul(sun).mul(1.2)))
       return vec4(c.mul(sheet), sheet)
     })()
     return { g, m, place: [place, more] as const }
