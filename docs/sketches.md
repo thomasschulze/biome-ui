@@ -47,7 +47,7 @@ A and C still play a script: Enter or a click is the gesture, the pointer at the
 
 - **Water** (`src/licht/water.ts`, `Stream.tsx`): a distance field that a ray finds in the shader. The light is bent on the way
   in and out and meets the real table, wall or floor behind. Its refraction is 1.24 instead of 1.33, so more of the room
-  stays recognisable, and the light that comes out is turned most of the way back for the same reason. Fine waves live
+  stays recognisable, and the light that comes out is turned partly back for the same reason, more so in the lamp view, where the stream is out of focus. Fine waves live
   only in the slope of its skin, not in its shape.
 - **Rain** (`weather.ts`, `Shower.tsx`): each drop is simulated on the processor. It is born in the cloud, falls freely with
   the wind, and lands on the stream or the table; rings, crown, droplets and the wet spot follow from that landing, so no
