@@ -9,6 +9,7 @@ import { Picture } from '../licht/Picture.tsx'
 import { LEVELS, type Quality } from '../licht/quality.ts'
 import { Shower, Spots } from '../licht/Shower.tsx'
 import { Stream } from '../licht/Stream.tsx'
+import { Window } from '../licht/Window.tsx'
 import { useLight } from '../room/light.ts'
 import { Room } from '../room/Room.tsx'
 
@@ -18,6 +19,7 @@ const Licht = ({ quality = 'high' }: { quality?: Quality }) => {
   return (
     <>
       <Room look="b" shade={shade} glow={glow} />
+      <Window quality={quality} />
       <Stream light={light} steps={march} />
       <Spots light={light} />
       <Shower light={light} steps={cloud} rate={drops} />

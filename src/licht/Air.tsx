@@ -6,6 +6,7 @@ import { EYE, TABLE } from '../room/places.ts'
 import { now } from '../story/story.ts'
 import { hash21, noise2, T, type N } from '../tsl.ts'
 import { CAST, DEPTH, HEIGHT, inBeam, SUN, xOf } from './day.ts'
+import { sky } from './hours.ts'
 import { sunward } from './water.ts'
 import { tides } from './director.ts'
 
@@ -19,7 +20,7 @@ export const Beam = ({ steps }: { steps: number }) => {
     m.colorNode = Fn(() => {
       const v = normalize(positionWorld.sub(cameraPosition)).toVar()
       const sum = float(0).toVar()
-      If(v.z.lessThan(-0.3), () => {
+      If(v.z.lessThan(-0.3).and(sky.day.add(sky.evening).greaterThan(0.005)), () => {
         const dt = float(3.3 / steps).div(v.z.negate()).toVar()
         const t = float(0.6).div(v.z.negate()).add(dt.mul(hash21(screenCoordinate.xy))).toVar()
         Loop(steps, () => {
@@ -27,11 +28,11 @@ export const Beam = ({ steps }: { steps: number }) => {
           const over = step(TABLE.far, p.z).mul(step(p.z, TABLE.near)).mul(step(abs(p.x), TABLE.right))
           const free = step(over.mul(TABLE.y), p.y)
           const smoke = noise2(p.xy.mul(3.1).add(vec2(p.z.mul(2.3), now.life.mul(0.09)))).mul(0.9).add(0.45)
-          sum.addAssign(inBeam(p, 0.03).mul(free).mul(smoke).mul(dt))
+          sum.addAssign(inBeam(p, 0.03, sky.into).mul(free).mul(smoke).mul(dt))
           t.addAssign(dt)
         })
       })
-      return vec3(1, 0.93, 0.82).mul(sum).mul(sunward(v).pow(4).mul(0.055).add(0.010))
+      return sky.colour.mul(sky.day.add(sky.evening)).mul(sum).mul(sunward(v).pow(4).mul(0.055).add(0.010))
     })()
     return m
   }, [steps])
@@ -62,7 +63,7 @@ export const Dust = ({ count }: { count: number }) => {
     const size = s.w.mul(s.w).mul(0.0022).add(0.0011)
     const view = cameraViewMatrix.mul(vec4(at, 1))
     m.vertexNode = cameraProjectionMatrix.mul(view.add(vec4(positionLocal.xy.mul(size), 0, 0)))
-    const lit = T.varying(inBeam(at, 0.03).mul(step(TABLE.y + 0.01, at.y)).mul(sin(now.life.mul(s.x.add(0.5)).add(s.y.mul(30))).mul(0.4).add(0.6)))
+    const lit = T.varying(inBeam(at, 0.03, sky.into).mul(sky.day.add(sky.evening)).mul(step(TABLE.y + 0.01, at.y)).mul(sin(now.life.mul(s.x.add(0.5)).add(s.y.mul(30))).mul(0.4).add(0.6)))
     const r = length(uv().sub(0.5)).mul(2)
     m.colorNode = vec3(1, 0.94, 0.84).mul(lit).mul(smoothstep(1, 0.2, r)).mul(0.9).add(instanceIndex.toFloat().mul(0)).add(modelViewMatrix.element(0).x.mul(0))
     return { g, m }
@@ -73,7 +74,7 @@ export const Dust = ({ count }: { count: number }) => {
 /** Noon: the sun breaks through the water, down to the table. */
 export const Noon = () => {
   const { shaft, m, star, ms } = useMemo(() => {
-    const on = smoothstep(0.6, 1, tides.day.node).mul(tides.late.node.mul(0.85).oneMinus())
+    const on = smoothstep(0.6, 1, tides.day.node).mul(sky.day).mul(tides.late.node.mul(0.85).oneMinus())
     const water = new Vector3(xOf(12), HEIGHT, DEPTH)
     const table = new Vector3(xOf(12) + CAST.x, TABLE.y, CAST.z)
     const above = water.clone().addScaledVector(new Vector3().subVectors(water, table), 1.6)

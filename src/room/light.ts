@@ -3,10 +3,11 @@ import { useLoader } from '@react-three/fiber'
 import { ClampToEdgeWrapping, Color, LinearMipmapLinearFilter, NoColorSpace, TextureLoader, type Texture } from 'three/webgpu'
 import { T, type N } from '../tsl.ts'
 import { now, type Look } from '../story/story.ts'
+import { sky } from '../licht/hours.ts'
 import { EYE, VIEW } from './places.ts'
 import peaks from './light.json'
 
-const { vec2, vec3, float, atan, asin, texture, uniform, normalize, mix } = T
+const { Fn, If, vec2, vec3, float, atan, asin, texture, uniform, normalize, mix } = T
 const rad = Math.PI / 180
 
 /** How each film is exposed: the brightest it shows, the day, the lamp before and after "etwas wärmer", and how much the day steps back for it. */
@@ -32,13 +33,13 @@ export const directionTo = (p: N): N => normalize(p.sub(eye))
 
 export const useLight = (look: Look): Light => {
   const base = import.meta.env.BASE_URL
-  const maps = useLoader(TextureLoader, ['day', 'lamp', 'albedo'].map((n) => `${base}room/${look}_${n}.webp`)) as Texture[]
+  const maps = useLoader(TextureLoader, ['day', 'lamp', 'albedo', ...(look === 'b' ? ['overcast', 'evening'] : [])].map((n) => `${base}room/${look}_${n}.webp`)) as Texture[]
   return lightOf(look, maps)
 }
 
 const made = new WeakMap<Texture, Light>()
 const lightOf = (look: Look, maps: Texture[]): Light => {
-  const [day, lamp, albedo] = maps as [Texture, Texture, Texture]
+  const [day, lamp, albedo, overcast, evening] = maps as [Texture, Texture, Texture, Texture?, Texture?]
   const known = made.get(day)
   if (known) return known
   for (const m of maps) {
@@ -59,7 +60,21 @@ const lightOf = (look: Look, maps: Texture[]): Light => {
   const warm = new Color(g.warm)
   const lampColour = mix(uniform(cool), uniform(warm), now.warm).mul(mix(float(g.lamp), float(g.lamp * g.more), now.warm))
   const dayGain = uniform(new Color(g.sky)).mul(mix(float(g.day), float(g.day * g.dim), now.warm))
-  const rawDay = read(day, peaks[look].day)
+  const sunny = read(day, peaks[look].day)
+  // The weather in the window of B: the sunny day gives way to a grey sky, and the low sun of the evening comes on top.
+  const weathered = (grey: Texture, low: Texture): N =>
+    Fn(([d, b]: N[]) => {
+      const c = sunny(d, b).toVar()
+      If(sky.day.lessThan(0.999), () => {
+        c.assign(c.mul(sky.day).add(read(grey, peaks.b.overcast)(d, b).mul(sky.grey).mul(sky.day.oneMinus())))
+        If(sky.evening.greaterThan(0.001), () => {
+          c.addAssign(read(low, peaks.b.evening)(d, b).mul(sky.colour).mul(sky.evening).mul(1.25))
+        })
+      })
+      return c.mul(mix(float(1), float(0.56), sky.used))
+    })
+  const changing = overcast && evening ? weathered(overcast, evening) : null
+  const rawDay = (d: N, b: N = float(0)): N => (changing ? changing(d, b) : sunny(d, b))
   const rawLamp = read(lamp, peaks[look].lamp)
   const light: Light = {
     day: (d, b) => rawDay(d, b).mul(dayGain),

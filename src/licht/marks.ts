@@ -10,6 +10,7 @@ import { EVENTS, xOf } from './day.ts'
 import { alive, speechPlace, tides } from './director.ts'
 import { speech } from './speech.ts'
 import { cast, net } from './water.ts'
+import { writtenGlow, writtenShade } from './written.ts'
 
 const { Fn, If, vec2, vec3, vec4, float, mix, smoothstep, sin, dot, max, min, abs, exp, acos, normalize, step, dFdx, dFdy } = T
 
@@ -75,7 +76,7 @@ const at = (place: Place) => {
   return have
 }
 
-export const shade = (place: Place): N => max(at(place).ink, at(place).water.x).oneMinus()
+export const shade = (place: Place): N => max(at(place).ink, at(place).water.x).oneMinus().mul(writtenShade(place))
 
 const living: N = Fn(([p, n]: N[]) => {
   const light = vec3(0).toVar()
@@ -108,4 +109,4 @@ const path: N = Fn(([p]: N[]) => {
 const behindWords = (p: N): N =>
   exp(onWall(p).sub(vec2(-1.22, 1.62)).div(vec2(0.42, 0.34)).pow(4).dot(vec2(1, 1)).negate()).mul(step(p.z, -3.78)).mul(speechPlace).mul(tides.speech.node).mul(0.5)
 
-export const glow = (place: Place): N => living(place.p, place.n).add(path(place.p)).add(behindWords(place.p)).add(at(place).water.yzw).mul(at(place).ink.oneMinus())
+export const glow = (place: Place): N => living(place.p, place.n).add(path(place.p)).add(behindWords(place.p)).add(at(place).water.yzw).mul(at(place).ink.oneMinus()).add(writtenGlow(place))
