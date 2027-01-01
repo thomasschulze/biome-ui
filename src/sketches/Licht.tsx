@@ -23,7 +23,7 @@ const Licht = ({ quality = 'high' }: { quality?: Quality }) => {
   const { beam, dust, march } = LEVELS[quality]
   return (
     <>
-      <Room look="b" bare shade={shade} glow={glow} />
+      <Room look="b" shade={shade} glow={glow} />
       <Stream light={light} steps={march} />
       <Rain x={RAIN} z={DEPTH} top={CLOUD} fall={CLOUD - HEIGHT - 0.045} wide={cloudy} count={260} strength={0.8} solid shift={shift} share={share} />
       <Cloud />

@@ -11,7 +11,7 @@ import { directionTo, useLight } from './light.ts'
 
 const { positionWorld, normalWorld, vec3, float, attribute } = T
 
-/** Kinds of things in room.bin. */
+/** Kinds of things in room.bin, and in room_b.bin for B, whose furniture was set right after the choice. */
 export const KIND = { other: 0, table: 1, floor: 2, rug: 3, shade: 4, lamp: 5, wall: 6, door: 7, curtain: 8 } as const
 
 export interface Place {
@@ -25,11 +25,9 @@ interface Props {
   glow?: (at: Place) => N
   shade?: (at: Place) => N
   without?: readonly number[]
-  /** The small picture beside the window is not in the light of every look, so its shape has to go as well. */
-  bare?: boolean
 }
 
-const parse = (data: ArrayBuffer, without: readonly number[], bare: boolean) => {
+const parse = (data: ArrayBuffer, without: readonly number[]) => {
   const [count = 0, indices = 0] = new Uint32Array(data, 0, 2)
   let at = 8
   const index = new Uint32Array(data, at, indices)
@@ -41,15 +39,11 @@ const parse = (data: ArrayBuffer, without: readonly number[], bare: boolean) => 
   geometry.setAttribute('normal', new BufferAttribute(Float32Array.from(normal, (v) => v / 127), 3))
   geometry.setAttribute('kind', new BufferAttribute(Float32Array.from(kind), 1))
   let kept: Uint32Array = index
-  const picture = (v: number) => {
-    const [x = 0, y = 0, z = 0] = position.subarray(v * 3, v * 3 + 3)
-    return x > -1560 && x < -880 && y > 1250 && y < 1900 && z > -3898 && z < -3780
-  }
-  if (without.length || bare) {
+  if (without.length) {
     const list: number[] = []
     for (let i = 0; i < indices; i += 3) {
       const [a, b, c] = [index[i] as number, index[i + 1] as number, index[i + 2] as number]
-      if (!without.includes(kind[a] as number) && !(bare && (picture(a) || picture(b) || picture(c)))) list.push(a, b, c)
+      if (!without.includes(kind[a] as number)) list.push(a, b, c)
     }
     kept = Uint32Array.from(list)
   }
@@ -59,10 +53,10 @@ const parse = (data: ArrayBuffer, without: readonly number[], bare: boolean) => 
 
 const nothing: readonly number[] = []
 
-export const Room = ({ look, glow, shade, without = nothing, bare = false }: Props) => {
+export const Room = ({ look, glow, shade, without = nothing }: Props) => {
   const light = useLight(look)
-  const data = useLoader(FileLoader, `${import.meta.env.BASE_URL}room/room.bin`, (l) => (l as FileLoader).setResponseType('arraybuffer')) as unknown as ArrayBuffer
-  const geometry = useMemo(() => parse(data, without, bare), [data, without, bare])
+  const data = useLoader(FileLoader, `${import.meta.env.BASE_URL}room/${look === 'b' ? 'room_b' : 'room'}.bin`, (l) => (l as FileLoader).setResponseType('arraybuffer')) as unknown as ArrayBuffer
+  const geometry = useMemo(() => parse(data, without), [data, without])
   const { room, outside, sky } = useMemo(() => {
     const room = new MeshBasicNodeMaterial({ side: 2 })
     const p = positionWorld

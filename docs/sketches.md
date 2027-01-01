@@ -62,11 +62,12 @@ A and C still play a script: Enter or a click is the gesture, the pointer at the
 - **Being:** `scripts/room/wesen.py` sculpts its body from distance fields. Limbs and fan are rebuilt every frame.
 - **Story:** `src/story/story.ts`. Everything on screen is a function of its time.
 - **Clips:** `npm run film -- <address> <a|b|c> <folder> 0-20@24` (A and C: `0-13@24`), computed frame by frame, without a graphics card.
-- `scripts/live.ts` plays a sketch with pointer and Enter on the real clock and prints errors.
+- `scripts/live.ts` plays A or C with pointer and Enter on the real clock and prints errors.
 
 To make the room again, with Python 3.13 and `bpy`, `numpy`, `pillow`, `scikit-image` and `OpenEXR`: download the assets
 below as glTF 1k into `<assets>/<name>/`, textures as 2k jpg into `<assets>/tex/<name>_diff.jpg` and `_rough.jpg`, HDRIs
-as 2k into `<assets>/hdri/`; run `room.py` for each look and layer, then `encode.py`.
+as 2k into `<assets>/hdri/`; run `room.py` for each look and layer, then `encode.py`. The layer `geometry` writes
+`room.bin`; for B it goes to `public/room/room_b.bin`, as its furniture was set right later.
 
 ## Frame time
 

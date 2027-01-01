@@ -126,7 +126,7 @@ def lathe(name, profile, at, mat, steps=72, wobble=0.0):
     return o
 
 
-def model(name, at, turn=0.0, scale=1.0, pick=None, tint=None):
+def model(name, at, turn=0.0, scale=1.0, pick=None, tint=None, lean=0.0):
     path = f'{ASSETS}/{name}/{name}.gltf'
     if not os.path.exists(path):
         print('missing', name)
@@ -144,7 +144,7 @@ def model(name, at, turn=0.0, scale=1.0, pick=None, tint=None):
     pts = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
     lo = Vector((min(p[i] for p in pts) for i in range(3)))
     hi = Vector((max(p[i] for p in pts) for i in range(3)))
-    m = (Matrix.Translation(Vector(at)) @ Matrix.Rotation(math.radians(turn), 4, 'Z') @ Matrix.Scale(scale, 4)
+    m = (Matrix.Translation(Vector(at)) @ Matrix.Rotation(math.radians(lean), 4, 'Y') @ Matrix.Rotation(math.radians(turn), 4, 'Z') @ Matrix.Scale(scale, 4)
          @ Matrix.Translation(-Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z))))
     placed = [(o, m @ o.matrix_world) for o in meshes]
     for o, w in placed:
@@ -186,15 +186,16 @@ for a, b in (((W, N, 0), (WIN[0], N + D, H)), ((WIN[0], N, 0), (WIN[1], N + D, W
     box('wall_n', a, b, wall, 0)
 for lo, hi in (((W, N - 0.015, 0), (DOOR[0] - 0.07, N, 0.09)), ((W, S, 0), (W + 0.015, N, 0.09)), ((E - 0.015, S, 0), (E, N, 0.09))):
     box('skirting', lo, hi, paint)
-# Window: frame, a bar, a deep sill.
-for lo, hi in (((WIN[0], WIN[2]), (WIN[1], WIN[2] + 0.06)), ((WIN[0], WIN[3] - 0.06), (WIN[1], WIN[3])), ((WIN[0], WIN[2]), (WIN[0] + 0.06, WIN[3])),
+# Window: frame, a bar, a deep sill. Faces that lie exactly in one another render black, so in B they part a little.
+T = 0.004 if LOOK == 'b' else 0
+for i, (lo, hi) in enumerate((((WIN[0], WIN[2]), (WIN[1], WIN[2] + 0.06)), ((WIN[0], WIN[3] - 0.06), (WIN[1], WIN[3])), ((WIN[0], WIN[2]), (WIN[0] + 0.06, WIN[3])),
                ((WIN[1] - 0.06, WIN[2]), (WIN[1], WIN[3])), (((WIN[0] + WIN[1]) / 2 - 0.035, WIN[2]), ((WIN[0] + WIN[1]) / 2 + 0.035, WIN[3])),
-               ((WIN[0], 1.78), (WIN[1], 1.82))):
-    box('window', (lo[0], N + 0.10, lo[1]), (hi[0], N + 0.16, hi[1]), paint)
-box('sill', (WIN[0] - 0.05, N - 0.10, WIN[2] - 0.035), (WIN[1] + 0.05, N + 0.12, WIN[2]), wood)
+               ((WIN[0], 1.78), (WIN[1], 1.82)))):
+    box('window', (lo[0], N + 0.10 - T * i / 2, lo[1]), (hi[0], N + 0.16 - T * i / 2, hi[1]), paint)
+box('sill', (WIN[0] - 0.05, N - 0.10, WIN[2] - 0.035), (WIN[1] + 0.05, N + 0.12, WIN[2] + T), wood)
 # Door: frame, leaf half open into the hall, a hall behind it.
-for lo, hi in (((DOOR[0] - 0.07, 0), (DOOR[0], DOOR[3] + 0.07)), ((DOOR[1], 0), (DOOR[1] + 0.07, DOOR[3] + 0.07)), ((DOOR[0], DOOR[3]), (DOOR[1], DOOR[3] + 0.07))):
-    box('door_frame', (lo[0], N - 0.025, lo[1]), (hi[0], N + D, hi[1]), paint)
+for lo, hi in (((DOOR[0] - 0.07, 0), (DOOR[0] + T, DOOR[3] + 0.07)), ((DOOR[1] - T, 0), (DOOR[1] + 0.07, DOOR[3] + 0.07)), ((DOOR[0], DOOR[3] - T), (DOOR[1], DOOR[3] + 0.07))):
+    box('door_frame', (lo[0], N - 0.025, lo[1]), (hi[0], N + D + T, hi[1]), paint)
 leaf = [box('door', (0, -0.02, 0.01), (0.81, 0.02, 2.05), paint)]
 for z0, z1 in ((0.2, 0.9), (1.05, 1.9)):
     for s in (-1, 1):
@@ -244,26 +245,37 @@ lathe('side_table', [(0, 0.5), (0.22, 0.5), (0.225, 0.51), (0.22, 0.52), (0, 0.5
 lathe('side_table', [(0.13, 0), (0.12, 0.02), (0.022, 0.035), (0.02, 0.5)], (LAMP.x, LAMP.y, 0), paint)
 
 model('modern_arm_chair_01' if LOOK == 'b' else 'mid_century_lounge_chair', (-1.32, 3.05, 0), 28, 1.0, tint=None if LOOK == 'b' else (0.8, 0.7, 0.6))
-model('throw_pillows_01', (-1.30, 3.02, 0.46), 28, 0.55)
+model('throw_pillows_01', (-1.30, 3.02, 0.397 if LOOK == 'b' else 0.46), 28, 0.55)
 model('modern_wooden_cabinet', (0.15, 3.62, 0), 0, 0.62)
+if LOOK == 'b':
+    # Its body is as white as the wall: what stands on it seemed to float. In wood, with a top board, it is a sideboard.
+    for o in [o for o in scene.objects if o.name.startswith('modern_wooden_cabinet_body')]:
+        o.data.materials.clear()
+        o.data.materials.append(wood)
+    box('board', (-0.635, 3.435, 0.420), (0.935, 3.775, 0.445), wood, 0.004)
+    box('plinth', (-0.55, 3.50, 0), (0.85, 3.76, 0.105), wood)
+    box('back', (-0.55, 3.72, 0.1), (0.85, 3.76, 0.421), wood)
+    for x in (WIN[0] - 0.30, WIN[1] + 0.28):
+        box('bracket', (x - 0.008, N - 0.10, 2.345), (x + 0.008, N, 2.36), paint, 0)
 model('potted_plant_01', (-2.1, 3.45, 0), 20, 1.05)
-model('potted_plant_04', (0.72, 3.88, 0.82), 0, 1.0)
-model('ceramic_vase_03', (-0.40, 3.90, 0.82), 0, 0.7)
-model('hanging_picture_frame_01', (-1.86, 3.87, 1.18), 0, 1.0)
+model('potted_plant_04', (0.72, 3.88, 0.82 + T), 0, 1.0)
+model('ceramic_vase_03', (-0.40, 3.90, 0.82 + T), 0, 0.7)
+BACK = 0.019 if LOOK == 'b' else 0  # In B the picture touches the wall.
+model('hanging_picture_frame_01', (-1.86, 3.87 + BACK, 1.18), 0, 1.0)
 if LOOK != 'b':  # In B this piece of wall is kept free for the light that lives on it.
     model('hanging_picture_frame_02', (-1.22, 3.87, 1.36), 0, 0.8)
 # The frames come empty: quiet prints of our own, bands like a horizon.
 for x, z, w, h in ((-1.86, 1.60, 0.50, 0.74), (-1.22, 1.56, 0.50, 0.29))[:1 if LOOK == 'b' else 2]:
-    box('print', (x - w / 2, 3.845, z - h / 2), (x + w / 2, 3.858, z + h / 2), material('paper', None, (0.72, 0.68, 0.60) if LOOK != 'a' else (0.25, 0.23, 0.18), rough=0.9), 0)
+    box('print', (x - w / 2, 3.845 + BACK, z - h / 2), (x + w / 2, 3.858 + BACK, z + h / 2), material('paper', None, (0.72, 0.68, 0.60) if LOOK != 'a' else (0.25, 0.23, 0.18), rough=0.9), 0)
     for i in range(5):
         c = [(0.20, 0.30, 0.33), (0.45, 0.42, 0.33), (0.55, 0.30, 0.18), (0.16, 0.20, 0.18), (0.62, 0.55, 0.42)][i]
         y = z - h * 0.32 + i * h * 0.10
-        box('print', (x - w * 0.36, 3.842, y), (x + w * 0.36, 3.847, y + h * (0.03 + 0.012 * i)), material('ink', None, c if LOOK != 'a' else tuple(q * 0.5 for q in c), rough=0.9), 0)
-model('book_encyclopedia_set_01', (0.35, 3.6, 0.42), 0, 0.9)
+        box('print', (x - w * 0.36, 3.842 + BACK, y), (x + w * 0.36, 3.847 + BACK, y + h * (0.03 + 0.012 * i)), material('ink', None, c if LOOK != 'a' else tuple(q * 0.5 for q in c), rough=0.9), 0)
+model('book_encyclopedia_set_01', (0.35, 3.6, 0.445 if LOOK == 'b' else 0.42), 0, 0.9)
 model('jug_01', (-0.62, 1.84, 0.46), 40, 0.75)
 model('wooden_bowl_01', (0.60, 1.80, 0.46), 0, 0.7)
 model('wicker_basket_01', (2.08, 2.85, 0), 10, 0.9)
-model('Ukulele_01', (2.2, 3.3, 0), -70, 1.0)
+model('Ukulele_01', *(((2.25, 3.3, 0.009), -70, 1.0) if LOOK == 'b' else ((2.2, 3.3, 0), -70, 1.0)), lean=11 if LOOK == 'b' else 0)
 model('wooden_stool_01', (2.1, 2.3, 0), 15, 0.9)
 
 # --- the lamp ------------------------------------------------------------------------------------------------------
