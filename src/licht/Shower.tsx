@@ -83,7 +83,7 @@ const Drops = ({ light }: { light: Light }) => {
       const edge = W.mul(chord).add(0.00002)
       const body = smoothstep(edge.mul(-0.5), edge.mul(0.5), L.mul(0.5).sub(abs(q.y)).add(edge.mul(0.25)))
       // The share of the time in which the drop covers this point.
-      const cover = chord.mul(mix(chord, float(1), smoothstep(0, 1, D.div(W)))).mul(body).mul(D.div(W)).mul(min(float(1), D.mul(mix(float(21), float(6), smoothstep(0.35, 0.95, D.div(W)))).div(L.add(D)))).mul(shown).toVar()
+      const cover = chord.mul(mix(chord, float(1), smoothstep(0, 1, D.div(W)))).mul(body).mul(D.div(W)).mul(min(float(1), D.mul(mix(float(21), float(10), smoothstep(0.35, 0.95, D.div(W)))).div(L.add(D)))).mul(shown).toVar()
       // It trembles as it falls (Garg and Nayar 2006), some 340 times a second for a millimetre, less for more.
       const turns = float(342 * SHUTTER).mul(D.mul(1000).max(0.6).pow(-1.5)).min(9)
       const s = q.y.div(L.add(W)).add(0.5)
@@ -140,7 +140,7 @@ const Crowns = ({ light }: { light: Light }) => {
     const shape = Fn(([a, high]: N[]) => {
       const open = size.mul(k.sqrt().mul(3.0).add(0.8))
       const fingers = sin(a.mul(f.mul(4).floor().add(7)).add(f.mul(40))).mul(0.5).add(0.5)
-      const rim = fingers.mul(fingers).mul(0.34).add(sin(a.mul(3).add(f.mul(17))).mul(0.15)).add(0.60)
+      const rim = fingers.mul(fingers).mul(0.22).add(sin(a.mul(3).add(f.mul(17))).mul(0.13)).add(0.66)
       const tall = size.mul(4.2).mul(k.oneMinus().mul(k).mul(4).pow(0.7)).mul(rim)
       const r = open.mul(high.mul(high).mul(0.42).add(1))
       return vec3(a.cos().mul(r), high.mul(tall), a.sin().mul(r))
@@ -157,7 +157,7 @@ const Crowns = ({ light }: { light: Light }) => {
       const v = normalize(positionWorld.sub(cameraPosition)).toVar()
       const nn = normalize(normal).toVar()
       const face = abs(dot(nn, v))
-      const sheet = face.oneMinus().pow(1.6).mul(0.55).add(0.12).add(smoothstep(0.6, 1, high).mul(0.22)).mul(smoothstep(1, 0.6, age)).mul(smoothstep(0, 0.35, high)).toVar()
+      const sheet = face.oneMinus().pow(1.4).mul(0.6).add(0.22).add(smoothstep(0.75, 1, high).mul(0.20)).mul(smoothstep(1, 0.6, age)).mul(smoothstep(0, 0.35, high)).toVar()
       const c = light.seen(mirrored(reflect(v, nn)), float(3)).mul(1.1).add(vec3(1, 0.93, 0.8).mul(max(dot(reflect(v, nn), TOWARDS), 0).pow(24).add(smoothstep(0.8, 1, high).mul(0.3)).mul(sun).mul(1.4)))
       return vec4(c.mul(sheet), sheet)
     })()
@@ -307,7 +307,7 @@ const Cloud = ({ steps }: { steps: number }) => {
           const deep = cloud(p.add(TOWARDS.mul(0.018)), false).add(cloud(p.add(TOWARDS.mul(0.05)), false).mul(1.8)).toVar()
           const sun = exp(deep.mul(-2.1)).mul(0.9).add(exp(deep.mul(-0.35)).mul(0.12))
           const high = smoothstep(BASE, BASE + 0.16, p.y).toVar()
-          const round = mix(vec3(0.050, 0.060, 0.080), vec3(0.30, 0.335, 0.39), high)
+          const round = mix(vec3(0.042, 0.048, 0.060), vec3(0.28, 0.30, 0.335), high)
           const c = vec3(1.25, 1.16, 1.02).mul(sun).mul(phase).mul(mix(float(0.10), float(1), high)).add(round).toVar()
           c.assign(mix(c, mix(vec3(0.40, 0.42, 0.45), vec3(0.17, 0.19, 0.22), smoothstep(BASE - 0.09, BASE, p.y)), thin.mul(9).div(all)))
           const gone = exp(all.mul(dt).negate()).toVar()
