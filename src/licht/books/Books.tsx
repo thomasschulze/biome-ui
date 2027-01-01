@@ -102,7 +102,7 @@ const paperOf = (shelf: Shelf, there: N, ink: N, high: number) => {
   const spot = smoothstep(0.86, 0.97, noise2(q.mul(150).add(id.mul(3.1)))).mul(smoothstep(0.45, 0.8, cloud))
   let paper: N = vec3(0.80, 0.725, 0.575).mul(cloud.mul(0.09).add(fibre.mul(0.07)).add(0.93))
   paper = mix(paper, vec3(0.66, 0.52, 0.34), smoothstep(0.014, 0, rim.add(cloud.mul(0.006))).mul(0.30).add(spot.mul(0.16)))
-  const black = smoothstep(0.02, 0.52, letters).mul(ink).mul(noise2(q.mul(1100)).mul(0.14).add(0.86))
+  const black = smoothstep(0.02, 0.60, letters).mul(ink).mul(step(id, 8.5)).mul(noise2(q.mul(1100)).mul(0.14).add(0.86))
   const printed = mix(paper, vec3(0.040, 0.034, 0.030), black.mul(0.97))
   // The cut: leaves in groups, some a little forward; each line runs along it with a slight wave.
   const deep = uv.y.add(noise2(vec2(uv.x.mul(30), 3)).mul(0.0005))

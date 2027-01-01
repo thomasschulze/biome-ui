@@ -7,7 +7,7 @@ import type { Book } from './texts.ts'
 
 /** Pages beside and above each other in the picture, and pixels of one. */
 export const SHEETS = { across: 4, down: 2 } as const
-const CELL = { wide: 704, high: 1024 }
+const CELL = { wide: 880, high: 1280 }
 /** Tenths of a millimetre. */
 const MARGIN = { inner: 170, outer: 200, top: 250, foot: 290 }
 /** Which page of the picture is what: the text begins at 0, the title page and pages that only fly by are at the end. */

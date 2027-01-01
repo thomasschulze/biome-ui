@@ -35,6 +35,8 @@ const ALONG = 22
 const ROWS = 5
 /** When each leaf starts, in seconds after the first, and how long it takes. Uneven, as no hand is a machine. */
 const LEAVES = [[0, 0.95], [0.20, 0.86], [0.31, 0.82], [0.40, 0.80], [0.52, 0.78], [0.60, 0.80], [0.74, 0.84], [0.95, 0.98]] as const
+/** A page with nothing on it. */
+export const BLANK = 9
 const SKEW = [0.16, -0.10, 0.13, 0.05, -0.12, 0.15, -0.06, 0.18]
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
@@ -138,10 +140,8 @@ const lying = (fold: Point, base: number, side: 1 | -1, rise: number, full: numb
   for (let i = 1; i < at.length; i++) {
     const [s0, s1] = [at[i - 1] as number, at[i] as number]
     const last = points[i - 1] as Point
-    // Two steps, as the bend at the fold is tight.
-    const [a, b] = [way(s0 + (s1 - s0) * 0.25), way(s0 + (s1 - s0) * 0.75)]
-    const half = (s1 - s0) / 2
-    points.push({ x: last.x + (Math.cos(a) + Math.cos(b)) * half, z: last.z + (Math.sin(a) + Math.sin(b)) * half })
+    const a = (way(s0) + way(s1)) / 2
+    points.push({ x: last.x + Math.cos(a) * (s1 - s0), z: last.z + Math.sin(a) * (s1 - s0) })
   }
   return { points, ways: at.map(way) }
 }
@@ -176,7 +176,7 @@ const openness = (p: Point, normal: number, light: number, blockers: readonly Po
   for (let b = 0; b < BINS; b++) {
     const a = ((b + 0.5) / BINS - 0.5) * Math.PI
     // The warm light is as wide as the lit table: its shadows are soft.
-    const near = Math.exp(-(((a - towards) / 0.24) ** 2))
+    const near = 1 / (1 + ((a - towards) / 0.2) ** 2) ** 2
     all += near
     if (taken & (1 << b)) continue
     sky += Math.cos(a)
@@ -239,11 +239,12 @@ export class Body {
     const time = gone * WAY
     // The cover swings open, its weight pulls the spine along; then the leaves follow.
     const cover = soft(2.35, 3.45, time)
-    const fallen = LEAVES.map(([at, long]) => {
+    const fallen = LEAVES.map(([at, long], i) => {
       const x = (time - 3.0 - at) / long
       if (x <= 0) return 0
       if (x < 1) return x * x * (3 - 2 * x) * 0.75 + x * 0.25 * x
-      return 1 - 0.035 * Math.exp((1 - x) * 5) * Math.sin((x - 1) * 9) ** 2
+      // The last one springs a little before it lies still.
+      return i < LEAVES.length - 1 ? 1 : 1 - 0.035 * Math.exp((1 - x) * 5) * Math.sin((x - 1) * 9) ** 2
     })
     const base = Math.floor(spread)
     const turning = spread - base
@@ -258,7 +259,9 @@ export class Body {
     const fold: Point = { x: mix(0.0004, hinge.x * 0.50, soft(0, 0.8, share / SHARE)), z: mix(block, block * 0.13, Math.sqrt(clamp(share / SHARE)) * 0.25 + 0.75 * flat) }
 
     const rise = (from: Point, a: number, side: 1 | -1) => (fold.x - from.x) * -Math.sin(a) * side + (fold.z - from.z) * Math.cos(a) * side
-    const thick = { right: block * (1 - share), left: block * share }
+    // The block on the left grows as leaves land on it.
+    const landed = fallen.reduce((n, p) => n + soft(0.7, 1, p), 0) / LEAVES.length
+    const thick = { right: block * (1 - share), left: block * SHARE * (gone < 1 ? landed : 1) }
     const flatTo = (q: number) => clamp(q / 0.006) * clamp(share / SHARE + 0.02)
     const page = {
       right: lying(fold, right, 1, thick.right - rise({ x: 0, z: 0 }, right, 1), flatTo(thick.right), this.along),
@@ -273,16 +276,21 @@ export class Body {
     }
     const flying: (Flying | null)[] = LEAVES.map(() => null)
     const first = fallen.findIndex((p) => p <= 0)
-    const bend = (w: number, skew: number, over: readonly [number, number]): Curve[] =>
-      Array.from({ length: ROWS }, (_, j) => {
+    // How far each corner of the leaf after this one is: an earlier leaf is never behind a later one.
+    let after: number[][] = []
+    const bend = (w: number, skew: number, over: readonly [number, number]): Curve[] => {
+      const before = after
+      after = []
+      return Array.from({ length: ROWS }, (_, j) => {
         const row = j / (ROWS - 1) - 0.5
         const lift = Math.sin(Math.PI * clamp(w))
         // Picked up at its outer edge, which leads; then the air holds that edge back.
         const lead = 0.62 * lift * Math.cos(Math.PI * (w * 0.75 + 0.16))
-        const share = this.along.map((s) => {
+        const share = this.along.map((s, k) => {
           const u = s / this.wide
-          return clamp(w + lead * (u - 0.30) + skew * lift * row * (0.35 + u))
+          return Math.max(before[j]?.[k] ?? 0, clamp(w + lead * (u - 0.30) + skew * lift * row * (0.35 + u)))
         })
+        after.push(share)
         const ways = share.map((k, i) => mix(page.right.ways[i] as number, page.left.ways[i] as number, k))
         const points = [fold]
         for (let i = 1; i < ways.length; i++) {
@@ -299,17 +307,22 @@ export class Body {
         })
         return { points: above, ways }
       })
+    }
     const shown = { left: base * 2, right: base * 2 + 1 }
-    if (gone < 1 && gone > 0)
-      fallen.forEach((p, i) => {
-        const settled = p >= 0.9999 && i < LEAVES.length - 1 && (fallen[i + 1] as number) >= 0.97
-        if ((p <= 0 && i !== first) || settled) return
+    if (gone < 1 && gone > 0) {
+      const backOf = (i: number) => (i < 0 ? BLANK : i === LEAVES.length - 1 ? base * 2 : (fill[(i * 2) % fill.length] as number))
+      shown.left = backOf(fallen.findLastIndex((p) => p >= 0.97))
+      for (let i = LEAVES.length - 1; i >= 0; i--) {
+        const p = fallen[i] as number
+        const settled = p >= 0.9999 && (fallen[i + 1] ?? 0) >= 0.97
+        if ((p <= 0 && i !== first) || settled) continue
         flying[i] = {
           curves: bend(p, SKEW[i] as number, [0.00014 * (LEAVES.length - i), 0.00014 * (i + 1)]),
           front: i ? (fill[(i * 2 - 1) % fill.length] as number) : TITLE,
-          back: i === LEAVES.length - 1 ? shown.left : (fill[(i * 2) % fill.length] as number),
+          back: backOf(i),
         }
-      })
+      }
+    }
     else if (turning > 0) {
       flying[0] = { curves: bend(soft(0, 1, turning), 0.20, [0.0003, 0.0003]), front: shown.right, back: shown.left + 2 }
       shown.right += 2
@@ -326,8 +339,14 @@ export class Body {
       leaves: flying.map((f) => f && thin((f.curves[middle] as Curve).points)),
     }
     const closed = cover <= 0
-    const light = (line: Curve, side: 1 | -1, others: Point[][]) => {
-      let lit = line.points.map((p, i): [number, number] => (closed ? [0.25, 0] : openness(p, (line.ways[i] as number) + (side * Math.PI) / 2, towards, others)))
+    const light = (line: Curve, side: 1 | -1, others: Point[][], every = 1) => {
+      const found = (i: number): [number, number] => (closed ? [0.25, 0] : openness(line.points[i] as Point, (line.ways[i] as number) + (side * Math.PI) / 2, towards, others))
+      // In the air every third corner will do.
+      const some = Array.from({ length: (ALONG - 1) / every + 1 }, (_, i) => found(i * every))
+      let lit = line.points.map((_, i): [number, number] => {
+        const [a, b, k] = [some[Math.floor(i / every)] as [number, number], some[Math.ceil(i / every)] as [number, number], (i / every) % 1]
+        return [mix(a[0], b[0], k), mix(a[1], b[1], k)]
+      })
       // Paper passes light on: the shade in the fold has no hard border.
       for (let n = 0; n < 2; n++)
         lit = lit.map(([a, b], i) => {
@@ -366,7 +385,7 @@ export class Body {
     }
     flying.forEach((f, i) => {
       for (const s of [1, -1] as const) {
-        const lit = f && light(f.curves[middle] as Curve, s, [shadows.right, ...(has ? [shadows.left] : []), shadows.cover, ...air(i)])
+        const lit = f && light(f.curves[middle] as Curve, s, [shadows.right, ...(has ? [shadows.left] : []), shadows.cover, ...air(i)], 3)
         for (let k = 0; k < ALONG; k++)
           for (let j = 0; j < ROWS; j++) {
             if (!f) {

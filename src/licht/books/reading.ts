@@ -390,7 +390,7 @@ export class Reading {
     if (this.typed) text = this.typed
     else if (this.paused) text = 'Pause'
     else if (this.message && this.told > 0 && this.told < 7) text = this.message
-    else if (b && bookTides.near.raw > 0.5 && !(reads && open.raw > 0.55)) text = `${b.title}\n${b.author}`
+    else if (b && bookTides.near.raw > 0.5 && !(reads && open.raw > 0.26)) text = `${b.title}\n${b.author}`
     // What is typed grows letter by letter; anything else flows out before the next comes.
     const typing = this.typed !== '' && note.raw > 0 && (this.typed.startsWith(this.shown) || this.shown.startsWith(this.typed))
     if (text !== this.shown && (note.raw === 0 || typing) && text) {

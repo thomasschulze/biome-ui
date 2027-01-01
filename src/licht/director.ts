@@ -44,7 +44,7 @@ export const alive = { at: uniform(new Vector3(-0.3, 0.09, -0.95)), size: unifor
 export const speechPlace = uniform(0)
 
 /** While the book comes out and opens, the eyes are close to it; they draw back when it begins to read. */
-const close = { yaw: 6.2, pitch: -10.3, fov: 7, far: 3.56 }
+const close = { yaw: 6.6, pitch: -10.5, fov: 5.4, far: 3.5 }
 const places: Record<Focus, { yaw: number; pitch: number; fov: number; far: number }> = {
   rest: { yaw: -7, pitch: -7.5, fov: 40, far: 3.4 },
   day: { yaw: 0, pitch: -19, fov: 34, far: 1.72 },
