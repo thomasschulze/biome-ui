@@ -13,17 +13,19 @@ import { sharpness } from './quality.ts'
 import { weather } from './weather.ts'
 import { cast, distance, DROPS, drops, rings, rippled, storm, sunward } from './water.ts'
 
-const { Fn, If, Loop, Break, Discard, vec3, vec4, float, mix, step, smoothstep, sin, dot, length, max, min, normalize, refract, reflect, exp, positionWorld, cameraPosition, cameraViewMatrix, cameraNear, cameraFar, viewZToPerspectiveDepth } = T
+const { Fn, If, Loop, Break, Discard, vec2, vec3, vec4, float, mix, step, smoothstep, sin, dot, length, max, min, normalize, refract, reflect, exp, positionWorld, cameraPosition, cameraViewMatrix, cameraNear, cameraFar, viewZToPerspectiveDepth } = T
 
 /** Water has 1.33. A little less keeps more of the room recognisable in a stream this thin. */
 const DENSITY = 1.24
 
 const BOX = { x: 0, y: 0.67, z: -1.76, w: 1.60, h: 0.42, d: 0.62 }
 
+/** Which way the skin faces, and in w about how far it is from the point. */
 const skin = (p: N): N => {
   const e = 0.0014
   const corners = [vec3(1, -1, -1), vec3(-1, -1, 1), vec3(-1, 1, -1), vec3(1, 1, 1)]
-  return normalize(corners.map((k) => k.mul(distance(p.add(k.mul(e))))).reduce((a, b) => a.add(b)))
+  const sum = corners.map((k) => vec4(k, 0.25).mul(distance(p.add(k.mul(e))))).reduce((a, b) => a.add(b)).toVar()
+  return vec4(normalize(sum.xyz), sum.w)
 }
 
 /** Fine waves that run along with the stream, too small for its shape: only the slope of the skin knows them. */
@@ -70,10 +72,10 @@ const waterOf = (light: Light, steps: number): MeshBasicNodeMaterial => {
       const r = d.div(t)
       If(r.lessThan(best), () => {
         best.assign(r)
-        // The last small step onto the skin itself, else the stops of the ray show as lines.
-        at.assign(t.add(d.min(0.0004)))
+        at.assign(t)
       })
-      If(d.lessThan(0.0004).or(t.greaterThan(end)), () => {
+      // Well within a pixel: else, up close, the soft edge below would draw the stops of the ray as lines.
+      If(d.lessThan(t.mul(0.25).div(sharpness).min(0.0004)).or(t.greaterThan(end)), () => {
         Break()
       })
       t.addAssign(d.mul(0.8))
@@ -83,7 +85,10 @@ const waterOf = (light: Light, steps: number): MeshBasicNodeMaterial => {
     // A narrow seam around it still counts as water for the focus, else its edge would fray.
     If(best.greaterThan(float(3.5).div(sharpness)), () => Discard())
     const p = eye.add(v.mul(at)).toVar()
-    const n = skin(p).toVar()
+    const met = skin(p).toVar()
+    const n = met.xyz.toVar()
+    // The last small way onto the skin itself, else the stops of the ray show as lines along the rim.
+    p.subAssign(n.mul(met.w.clamp(-0.0006, 0.0006)))
     const s = storm(p.x).toVar()
     // Not on threads and droplets, which the skin holds round.
     const broad = smoothstep(0.004, 0.018, distance(p.sub(n.mul(0.02))).negate()).toVar()
@@ -94,18 +99,25 @@ const waterOf = (light: Light, steps: number): MeshBasicNodeMaterial => {
     })
     const inside = normalize(refract(v, n, 1 / DENSITY)).toVar()
     const way = float(0.003).toVar()
+    const before = vec2(0).toVar()
     Loop(12, () => {
       const d = distance(p.add(inside.mul(way))).negate().toVar()
       If(d.lessThan(0.0004), () => {
+        // Out again between the last two stops: where the line between them meets the skin.
+        If(before.y.greaterThan(0), () => {
+          way.assign(mix(before.x, way, before.y.div(before.y.sub(d).max(0.0001)).min(1.3)))
+        })
         Break()
       })
+      before.assign(vec2(way, d))
       way.addAssign(max(d, 0.0016))
     })
     const p2 = p.add(inside.mul(way)).toVar()
-    const n2 = skin(p2).toVar()
+    const left = skin(p2).toVar()
+    const n2 = left.xyz.toVar()
     n2.assign(normalize(n2.add(fine(p2).mul(broad).mul(0.6))))
     // The ray stops a little before or behind the skin: the rest of the way, along its slope.
-    p2.subAssign(inside.mul(distance(p2).div(max(dot(inside, n2), 0.3)).clamp(-0.006, 0.006)))
+    p2.subAssign(inside.mul(left.w.div(max(dot(inside, n2), 0.3)).clamp(-0.006, 0.006)))
     const bent = refract(inside, n2.negate(), DENSITY).toVar()
     // At a flat angle the light stays in and is thrown back.
     const thrown = mix(reflect(inside, n2.negate()), bent, step(0.1, length(bent)))

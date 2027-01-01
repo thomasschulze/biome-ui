@@ -4,7 +4,7 @@
  */
 import { createPortal, useFrame } from '@react-three/fiber'
 import { useMemo } from 'react'
-import { BoxGeometry, BufferAttribute, BufferGeometry, Data3DTexture, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, MeshBasicNodeMaterial, PlaneGeometry, RepeatWrapping, RGFormat, Scene, UnsignedByteType } from 'three/webgpu'
+import { BoxGeometry, BufferAttribute, BufferGeometry, Data3DTexture, DataTexture, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, MeshBasicNodeMaterial, PlaneGeometry, RedFormat, RepeatWrapping, RGFormat, Scene, UnsignedByteType } from 'three/webgpu'
 import { uniform } from 'three/tsl'
 import { directionTo, type Light } from '../room/light.ts'
 import { EYE, TABLE } from '../room/places.ts'
@@ -17,7 +17,7 @@ import { bodyAt, middleAt } from './surface.ts'
 import { sharpness } from './quality.ts'
 import { BASE, CROWNS, SHUTTER, SPOTS, weather } from './weather.ts'
 
-const { Fn, If, Loop, Break, Discard, vec2, vec3, vec4, float, mix, smoothstep, sin, abs, length, max, min, normalize, dot, exp, attribute, varying, uv, positionLocal, positionWorld, cameraPosition, cameraViewMatrix, cameraProjectionMatrix, screenCoordinate, texture3D, fract, step, reflect, cross } = T
+const { Fn, If, Loop, Break, Discard, vec2, vec3, vec4, float, mix, smoothstep, sin, abs, length, max, min, normalize, dot, exp, attribute, varying, uv, positionLocal, positionWorld, cameraPosition, cameraViewMatrix, cameraProjectionMatrix, screenCoordinate, texture, texture3D, fract, step, reflect, cross } = T
 
 /** What lies over the room. */
 export const over = new Scene()
@@ -233,6 +233,33 @@ const billows = (): Data3DTexture => {
   return t
 }
 
+/** Blue noise: each next point goes where the ones before are farthest (after Ulichney's void and cluster, 1993). */
+const grain = (): DataTexture => {
+  const S = 64
+  const crowd = new Float32Array(S * S)
+  const data = new Uint8Array(S * S)
+  const near: number[] = []
+  for (let y = -7; y <= 7; y++) for (let x = -7; x <= 7; x++) near.push(Math.exp(-(x * x + y * y) / 4.2))
+  for (let i = 0; i < crowd.length; i++) crowd[i] = ((Math.sin(i * 12.9898) * 43758.5453) % 1) * 0.001
+  for (let rank = 0; rank < crowd.length; rank++) {
+    let best = 0
+    for (let i = 1; i < crowd.length; i++) if ((crowd[i] as number) < (crowd[best] as number)) best = i
+    data[best] = (rank / crowd.length) * 256
+    const [X, Y] = [best % S, Math.floor(best / S)]
+    let k = 0
+    for (let y = -7; y <= 7; y++) for (let x = -7; x <= 7; x++) {
+      const i = ((Y + y + S) % S) * S + ((X + x + S) % S)
+      crowd[i] = (crowd[i] as number) + (near[k++] as number)
+    }
+    crowd[best] = 1e9
+  }
+  const t = new DataTexture(data, S, S, RedFormat, UnsignedByteType)
+  t.wrapS = t.wrapT = RepeatWrapping
+  t.unpackAlignment = 1
+  t.needsUpdate = true
+  return t
+}
+
 const HIGH = { from: 0.60, to: 1.06 }
 const box = new BoxGeometry(0.60, HIGH.to - HIGH.from, 0.34).translate(0, (HIGH.to + HIGH.from) / 2, DEPTH)
 const middle = uniform(0)
@@ -243,6 +270,7 @@ const falling = uniform(0)
 const Cloud = ({ steps }: { steps: number }) => {
   const m = useMemo(() => {
     const noise = billows()
+    const dots = grain()
     const at = (p: N): N => texture3D(noise, p, 0)
     const life = now.life
     const come = tides.rain.node as N
@@ -286,9 +314,22 @@ const Cloud = ({ steps }: { steps: number }) => {
       const [a, b] = [t0.sub(half), t0.add(half)]
       const from = max(a.x, max(a.y, a.z)).toVar()
       const to = min(b.x, min(b.y, b.z)).toVar()
-      If(to.lessThanEqual(from), () => Discard())
+      // Above the rain only the cloud itself counts: short ways there, so the steps are fine where its edge is seen.
+      If(eye.y.add(v.y.mul(to)).greaterThan(BASE + 0.03), () => {
+        const size = vec3(0.30, 0.125, 0.165)
+        const o = eye.sub(vec3(0, BASE + 0.055, DEPTH)).div(size).toVar()
+        const w = v.div(size).toVar()
+        const ww = dot(w, w).toVar()
+        const mid = dot(o, w).negate().div(ww).toVar()
+        const reach = mid.mul(mid).sub(dot(o, o).sub(1).div(ww)).max(0).sqrt().toVar()
+        from.assign(max(from, mid.sub(reach)))
+        to.assign(min(to, mid.add(reach)))
+      })
+      If(to.lessThanEqual(from.add(0.0005)), () => Discard())
       const dt = to.sub(from).div(steps).toVar()
-      const noisy = fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy.add(life.mul(24).floor().mul(5.588)), vec2(0.06711056, 0.00583715)))))
+      // Another grain in every picture, so the eye takes their mean.
+      const beat = life.mul(60).floor()
+      const noisy = fract(texture(dots, screenCoordinate.xy.add(beat.mul(vec2(19, 47))).div(64), 0).r.add(beat.mul(0.618)))
       const t = from.add(dt.mul(noisy)).toVar()
       const through = float(1).toVar()
       const sum = vec3(0).toVar()
