@@ -185,17 +185,16 @@ export class Hours {
   /** The hour the gaze has come to rest on, in words, once for each. */
   chosen(): string | null {
     const words = this.words.join(' ')
-    if (this.pass >= 0 || this.home || this.still < 0.7 || words === this.told) return null
+    if (this.pass >= 0 || this.home || Math.abs(this.hour - this.goal) > 0.05 || this.still < 0.7 || words === this.told) return null
     this.told = words
     return words
   }
 
   step(dt: number, calm: number, used: number): void {
     // Coming back, what is shown turns into now. Only then may the day pass again.
-    const was = this.back
     this.back = clamp(this.back + (this.home ? dt / 1.8 : -dt / 0.8))
     if (this.back === 1 || (this.home && Math.abs(this.hour - NOW) < 0.02)) {
-      if (was > 0) this.goal = this.hour = NOW
+      this.goal = this.hour = NOW
       this.back = this.speed = 0
       if (this.pass >= 0) this.home = false
     }

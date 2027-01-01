@@ -52,6 +52,7 @@ const onWall = (p: N): N => step(p.z, -3.88).mul(step(0.44, p.y)).mul(step(p.y, 
 const letters: N = Fn(([p]: N[]) => {
   const ink = float(0).toVar()
   const size = vec2(AT.wide, TALL)
+  // Slopes have to be taken outside of any branch.
   const [dx, dy] = [dFdx(p.xy).div(size).toVar(), dFdy(p.xy).div(size).toVar()]
   If(onWall(p).greaterThan(0.5).and(shown.greaterThan(0.3)), () => {
     // They gather out of moving light, as all words here do.
@@ -72,8 +73,13 @@ const ink = (place: Place): N => {
 }
 
 /** A soft shadow around the words keeps them readable in every weather. */
-export const writtenShade = (place: Place): N => {
-  const off = place.p.xy.sub(vec2(AT.x + 0.24, AT.y)).div(vec2(0.42, 0.20))
-  return mix(float(1), float(0.55), exp(off.dot(off).pow(1.5).negate()).mul(onWall(place.p)).mul(shown))
-}
+const around: N = Fn(([p]: N[]) => {
+  const left = float(1).toVar()
+  If(shown.greaterThan(0), () => {
+    const off = p.xy.sub(vec2(AT.x + 0.24, AT.y)).div(vec2(0.42, 0.20))
+    left.assign(mix(float(1), float(0.55), exp(off.dot(off).pow(1.5).negate()).mul(onWall(p)).mul(shown)))
+  })
+  return left
+})
+export const writtenShade = (place: Place): N => around(place.p)
 export const writtenGlow = (place: Place): N => vec3(1, 0.955, 0.87).mul(ink(place)).mul(2.1)

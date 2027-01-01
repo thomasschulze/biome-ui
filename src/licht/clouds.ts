@@ -166,6 +166,9 @@ export class Sky {
     m.depthTest = m.depthWrite = false
     this.quad = new QuadMesh(m)
   }
+  get drawn(): boolean {
+    return this.since < 1e9
+  }
   /** Drawn anew after so many pictures: clouds at rest hardly move. */
   draw(renderer: WebGPURenderer, every: number): void {
     if (++this.since < every) return

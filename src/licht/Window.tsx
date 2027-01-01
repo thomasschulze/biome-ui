@@ -2,11 +2,12 @@
  * The window: the land outside with the weather of the hour over it, curtains of rain, and the water on its pane.
  * The land is a photograph taken under an even sky (scripts/room/land.py), so sun and cloud shadow are laid over it here.
  */
-import { useFrame, useLoader, useThree } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
-import { ClampToEdgeWrapping, LinearMipmapLinearFilter, MeshBasicNodeMaterial, NoColorSpace, PlaneGeometry, TextureLoader, type Texture, type WebGPURenderer } from 'three/webgpu'
+import { MeshBasicNodeMaterial, PlaneGeometry, type Texture, type WebGPURenderer } from 'three/webgpu'
 import { film } from '../parts/Film.tsx'
 import { directionTo } from '../room/light.ts'
+import { useLand } from '../room/outside.ts'
 import { now } from '../story/story.ts'
 import { hash21, noise2, T, type N } from '../tsl.ts'
 import { haze, lit, outward, Sky, ZOOM } from './clouds.ts'
@@ -91,8 +92,8 @@ const water = (close: N, px: N): N =>
         })
       })
     }
-    run(0.062, 1, sky.rain.mul(0.75))
-    run(0.041, 2, sky.rain.mul(0.5))
+    run(0.062, 1, sky.rain.mul(0.95))
+    run(0.047, 2, sky.rain.mul(0.75))
     return vec4(bend, over, rim)
   })
 
@@ -160,19 +161,12 @@ const streaks: N = Fn(([at]: N[]) => {
 
 export const Window = ({ quality }: { quality: Quality }) => {
   const renderer = useThree((s) => s.renderer) as unknown as WebGPURenderer
-  const base = import.meta.env.BASE_URL
-  const maps = useLoader(TextureLoader, ['land', 'far'].map((n) => `${base}room/b_${n}.webp`)) as Texture[]
+  const maps = useLand()
   const level = LEVELS[quality]
   const world = useMemo(() => new Sky(level.sky, level.follow), [level])
   useEffect(() => () => world.dispose(), [world])
   const { pane, material } = useMemo(() => {
     const [land, far] = maps as [Texture, Texture]
-    for (const m of maps) {
-      m.colorSpace = NoColorSpace
-      m.wrapS = m.wrapT = ClampToEdgeWrapping
-      m.minFilter = LinearMipmapLinearFilter
-      m.needsUpdate = true
-    }
     const pane = new PlaneGeometry(GLASS.wide, GLASS.high)
     const material = new MeshBasicNodeMaterial()
     material.colorNode = Fn(() => {
@@ -200,7 +194,7 @@ export const Window = ({ quality }: { quality: Quality }) => {
       c.mulAssign(rim.mul(rim).mul(0.62).mul(over).oneMinus())
       c.mulAssign(over.mul(0.12).add(1))
       If(sky.rain.greaterThan(0.01), () => {
-        c.assign(mix(c, vec3(0.60, 0.65, 0.70), streaks(at).mul(mix(float(0.04), float(0.10), smoothstep(1500, 700, sharpness.div(FAR)))).mul(over.oneMinus()).clamp(0, 0.4)))
+        c.assign(mix(c, vec3(0.60, 0.65, 0.70), streaks(at).mul(mix(float(0.015), float(0.10), smoothstep(1500, 700, sharpness.div(FAR)))).mul(over.oneMinus()).clamp(0, 0.4)))
       })
       // Who looks out gets used to the light there; from the room it is dazzling.
       c.mulAssign(mix(float(1.30), float(0.98), sky.used))
@@ -213,6 +207,8 @@ export const Window = ({ quality }: { quality: Quality }) => {
     () => {
       const busy = film.time !== null || tides.window.raw > 0 || hours.hour !== NOW
       write()
+      // While the eyes are at the table or the lamp, the clouds outside may stand still.
+      if (!busy && world.drawn && tides.day.raw + tides.arc.raw > 0) return
       world.draw(renderer, busy ? level.skyEvery : level.skyEvery * 14)
     },
     // After the director has moved the hour, before the picture is drawn.

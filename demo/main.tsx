@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client'
 import { advance } from '@react-three/fiber'
 import { film } from '../src/parts/Film.tsx'
 import { stage, tides } from '../src/licht/director.ts'
+import { hours } from '../src/licht/hours.ts'
 import { Hand } from '../src/licht/Hand.tsx'
 import { QUALITIES, type Quality } from '../src/licht/quality.ts'
 import { Sketch } from '../src/Sketch.tsx'
@@ -51,7 +52,7 @@ const App = () => {
   )
 }
 
-window.licht = () => ({ focus: stage.director.focus, ...Object.fromEntries(Object.entries(tides).map(([k, t]) => [k, t.raw])) })
+window.licht = () => ({ focus: stage.director.focus, hour: hours.hour, written: hours.words.join(' '), ...Object.fromEntries(Object.entries(tides).map(([k, t]) => [k, t.raw])) })
 window.story = () => now.time.value as number
 if (filmed) {
   film.time = 0
