@@ -7,7 +7,7 @@ import { useMemo } from 'react'
 import { BackSide, BufferAttribute, BufferGeometry, FileLoader, MeshBasicNodeMaterial, SphereGeometry } from 'three/webgpu'
 import { T, type N } from '../tsl.ts'
 import type { Look } from '../story/story.ts'
-import { directionTo, useLight } from './light.ts'
+import { directionTo, useLight, type Light } from './light.ts'
 
 const { positionWorld, normalWorld, vec3, float, attribute } = T
 
@@ -25,9 +25,12 @@ interface Props {
   glow?: (at: Place) => N
   shade?: (at: Place) => N
   without?: readonly number[]
+  /** Another light than the one of the look, and a place that something else draws now. */
+  light?: Light
+  cleared?: (x: number, y: number, z: number) => boolean
 }
 
-const parse = (data: ArrayBuffer, without: readonly number[]) => {
+const parse = (data: ArrayBuffer, without: readonly number[], cleared?: Props['cleared']) => {
   const [count = 0, indices = 0] = new Uint32Array(data, 0, 2)
   let at = 8
   const index = new Uint32Array(data, at, indices)
@@ -47,16 +50,21 @@ const parse = (data: ArrayBuffer, without: readonly number[]) => {
     }
     kept = Uint32Array.from(list)
   }
+  if (cleared) {
+    const inside = (i: number) => cleared((position[i * 3] as number) / 1000, (position[i * 3 + 1] as number) / 1000, (position[i * 3 + 2] as number) / 1000)
+    kept = kept.filter((_, i) => !inside(kept[i - (i % 3)] as number))
+  }
   geometry.setIndex(new BufferAttribute(kept, 1))
   return geometry
 }
 
 const nothing: readonly number[] = []
 
-export const Room = ({ look, glow, shade, without = nothing }: Props) => {
-  const light = useLight(look)
+export const Room = ({ look, glow, shade, without = nothing, light: given, cleared }: Props) => {
+  const plain = useLight(look)
+  const light = given ?? plain
   const data = useLoader(FileLoader, `${import.meta.env.BASE_URL}room/${look === 'b' ? 'room_b' : 'room'}.bin`, (l) => (l as FileLoader).setResponseType('arraybuffer')) as unknown as ArrayBuffer
-  const geometry = useMemo(() => parse(data, without), [data, without])
+  const geometry = useMemo(() => parse(data, without, cleared), [data, without, cleared])
   const { room, outside, sky } = useMemo(() => {
     const room = new MeshBasicNodeMaterial({ side: 2 })
     const p = positionWorld

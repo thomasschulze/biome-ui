@@ -1,0 +1,122 @@
+/**
+ * The sideboard of B once more, sharper than the rest of the room and with its books apart: rendered by
+ * scripts/room/books.py, laid over the picture of the room here. So the row can be looked at closely, and a book can go.
+ */
+import { useLoader } from '@react-three/fiber'
+import { BufferAttribute, BufferGeometry, ClampToEdgeWrapping, FileLoader, LinearMipmapLinearFilter, NoColorSpace, TextureLoader, Vector3, type Texture } from 'three/webgpu'
+import { sharpness } from '../licht/quality.ts'
+import { T, type N } from '../tsl.ts'
+import type { Light } from './light.ts'
+import info from './shelf.json'
+
+const { Fn, If, vec2, vec3, float, asin, atan, texture, mix, smoothstep, uniform, log2, max, min } = T
+const rad = Math.PI / 180
+
+/** Degrees the pictures cover, as in books.py, and how many pixels they have for one. */
+const SHELF = { view: [-15, 18, -19.5, -3], fine: 62 } as const
+const ROW = { view: [1.5, 11.5, -13.5, -7.5], fine: 110 } as const
+
+const NAMES = ['shelf_day', 'shelf_lamp', 'shelf_albedo', 'shelf_cast', 'row_day', 'row_lamp', 'row_albedo', 'row_cast'] as const
+type Maps = Record<(typeof NAMES)[number], Texture>
+
+/** 1 when the open book leans in front of the row: then its shadow lies there. */
+export const landed = uniform(0)
+
+export interface Shelf {
+  /** The room with the sharper sideboard in it. */
+  room: Light
+  /** The volumes of the row. */
+  row: Pick<Light, 'seen' | 'albedo'>
+  /** What a thing of a colour looks like in front of the row, for a side it turns to the light. */
+  lit: (albedo: N, normal: N, open: N) => N
+}
+
+const made = new WeakMap<Light, Shelf>()
+
+const build = (light: Light, maps: Maps): Shelf => {
+  for (const m of Object.values(maps)) {
+    m.colorSpace = NoColorSpace
+    m.wrapS = m.wrapT = ClampToEdgeWrapping
+    m.minFilter = LinearMipmapLinearFilter
+    m.anisotropy = 4
+  }
+  const tone = (all: N) => all.div(all.div(1.2).add(1)).mul(1.15)
+  const part = ({ view, fine }: typeof SHELF | typeof ROW, name: 'shelf' | 'row') => {
+    const at = (dir: N) =>
+      vec2(
+        atan(dir.x, dir.z.negate()).div(rad).sub(view[0]).div(view[1] - view[0]),
+        asin(dir.y.clamp(-1, 1)).div(rad).sub(view[2]).div(view[3] - view[2]),
+      )
+    // Levels by hand, as inside a branch nothing can be compared with the pixel beside.
+    const level = max(log2(float(fine / rad).div(sharpness)), 0)
+    const less = (n: number) => max(level.sub(n), 0)
+    const read = (map: Texture, q: N, l: N, power: number) => texture(map, q).level(l).rgb.pow(power)
+    return {
+      at,
+      seen: (q: N) => {
+        const shadow = mix(float(1), texture(maps[`${name}_cast`], q).level(0).r, landed)
+        const day = read(maps[`${name}_day`], q, level, 4).mul(info[`${name}_day`]).mul(light.dayGain).mul(shadow)
+        return tone(day.add(read(maps[`${name}_lamp`], q, less(1), 4).mul(info[`${name}_lamp`]).mul(light.lampColour)))
+      },
+      albedo: (q: N) => read(maps[`${name}_albedo`], q, level, 2.2),
+    }
+  }
+  const shelf = part(SHELF, 'shelf')
+  const row = part(ROW, 'row')
+  /** Soft at its borders, where the two pictures of the room meet. */
+  const inside = (q: N) => {
+    const edge = min(min(q.x, q.x.oneMinus()).mul(SHELF.view[1] - SHELF.view[0]), min(q.y, q.y.oneMinus()).mul(SHELF.view[3] - SHELF.view[2]))
+    return smoothstep(0.05, 0.7, edge)
+  }
+  const laid = (under: (dir: N) => N, over: (q: N) => N) =>
+    Fn(([dir]: N[]) => {
+      const q = shelf.at(dir).toVar()
+      const there = inside(q).toVar()
+      const c = vec3(0).toVar()
+      If(there.lessThan(1), () => {
+        c.assign(under(dir))
+      })
+      If(there.greaterThan(0), () => {
+        c.assign(mix(c, over(q), there))
+      })
+      return c
+    })
+  const seen = laid((d) => light.seen(d), shelf.seen)
+  const albedo = laid((d) => light.albedo(d), shelf.albedo)
+  const cube = (sides: number[][], n: N) => {
+    const [px, py, pz, nx, ny, nz] = sides.map((s) => vec3(...s)) as [N, N, N, N, N, N]
+    const w = n.mul(n)
+    return mix(nx, px, n.x.greaterThan(0).select(1, 0)).mul(w.x).add(mix(ny, py, n.y.greaterThan(0).select(1, 0)).mul(w.y)).add(mix(nz, pz, n.z.greaterThan(0).select(1, 0)).mul(w.z))
+  }
+  return {
+    room: { ...light, seen: (d) => seen(d), albedo: (d) => albedo(d) },
+    row: { seen: (d) => row.seen(row.at(d)), albedo: (d) => row.albedo(row.at(d)) },
+    lit: (colour, n, open) => tone(colour.mul(open).mul(cube(info.ball_day, n).mul(light.dayGain).add(cube(info.ball_lamp, n).mul(light.lampColour)))),
+  }
+}
+
+export const useShelf = (light: Light): Shelf => {
+  const base = import.meta.env.BASE_URL
+  const list = useLoader(TextureLoader, NAMES.map((n) => `${base}room/${n}.webp`)) as Texture[]
+  const known = made.get(light)
+  if (known) return known
+  const shelf = build(light, Object.fromEntries(NAMES.map((n, i) => [n, list[i]])) as Maps)
+  made.set(light, shelf)
+  return shelf
+}
+
+/** The volumes, in metres. Tenths of a millimetre from the corner of the row in the file. */
+export const useVolumes = (corner: Vector3): BufferGeometry => {
+  const data = useLoader(FileLoader, `${import.meta.env.BASE_URL}room/books.bin`, (l) => (l as FileLoader).setResponseType('arraybuffer')) as unknown as ArrayBuffer
+  const known = volumes.get(data)
+  if (known) return known
+  const [count = 0, indices = 0] = new Uint32Array(data, 0, 2)
+  const geometry = new BufferGeometry()
+  const c = corner.toArray()
+  geometry.setAttribute('position', new BufferAttribute(Float32Array.from(new Int16Array(data, 8, count * 3), (v, i) => v / 10000 + (c[i % 3] as number)), 3))
+  geometry.setAttribute('normal', new BufferAttribute(Float32Array.from(new Int8Array(data, 8 + count * 6 + indices * 2, count * 3), (v) => v / 127), 3))
+  geometry.setIndex(new BufferAttribute(new Uint16Array(data, 8 + count * 6, indices), 1))
+  volumes.set(data, geometry)
+  return geometry
+}
+const volumes = new WeakMap<ArrayBuffer, BufferGeometry>()

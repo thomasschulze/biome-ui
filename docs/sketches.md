@@ -35,6 +35,11 @@ B by hand, in any order:
   the day ("Wie wird mein Tag?") and "wärmer" or "kühler". There is no AI behind it, it looks for these words.
 - After the advice, look from one sentence to the other: at "Um 14:30" the rain is on the way, at "Geh um 14:20" it draws
   aside.
+- **The books** on the sideboard read aloud: rest the gaze on them, and light gathers on the spines. Four of the twenty hold a
+  text; the nearest one comes forward and its title appears above it. Click or Enter opens it, or say "Lies mir etwas vor",
+  "Lies mir eine Geschichte vor" or a title. While it reads, click, Enter, "Pause" or "Stopp" halt it, the same or "weiter"
+  go on, Escape closes the book. Looking to the edge of the picture turns the light down, the voice goes on. Without a mouse:
+  the arrow keys go from book to book.
 - **Click**, or **Enter** without words = the small gesture: ask at rest, warmer at the lamp, yes to the advice.
 - **Escape** = everything flows back.
 - The line at the foot shows the time from picture to picture, the time of the graphics card where the browser tells it, and
@@ -59,7 +64,55 @@ A and C still play a script: Enter or a click is the gesture, the pointer at the
   waves: where neighbouring rays meet, it is bright.
 - **Director** (`director.ts`): film and hand use the same acts. Everything grows and flows back in its own time and can turn
   round at any moment.
-- **Checks:** `node scripts/hand.ts <address> <folder>` uses it as a person would and prints what is there.
+- **Books** (`src/licht/books/`, `src/room/shelf.ts`): see below.
+- **Checks:** `node scripts/books.ts <address> <folder> <marks|plain|none> <hand|speech>` has it read aloud with a stand-in for
+  the voice. `node scripts/hand.ts <address> <folder>` uses it as a person would and prints what is there.
+
+## The books that read aloud
+
+- **The row:** `scripts/room/books.py` renders sideboard and wall again, at 62 pixels for a degree instead of 19, and the row apart
+  from them. What stands in the row casts its shadow there without being seen, so behind a book that moves there is a dark gap
+  and no old picture. 16 volumes keep their rendered light; four books are our own, drawn in the browser in the light that
+  falls on a white ball in front of the row. The shadow of the open book is rendered too. `encode_books.py` makes the files for
+  the browser. The row stands 5 cm further right than before, to leave room for the words. If the window, the light or the
+  sideboard in `room.py` changes, these pictures have to be made again.
+- **The open book** leans on the row with its lower edge on the board. The sun from the window does not reach this place, as
+  the sill is above it and the pages look away from the window: what lights them is the assistant's light, sun thrown up from the table.
+- **The words** are light on the wall under the sill. White on a bright wall cannot be read, so the room steps back first.
+  Measured in the stills at 1280 x 720: 5.7:1 to 6.6:1 against the wall around the letters. When the eyes are away it is less, on purpose.
+- **The voice** (`voice.ts`) is the browser's `speechSynthesis`: a German voice of this computer first, natural sounding ones
+  before others, then one of a service. The words follow its `boundary` events; if there are none, the time is estimated and
+  corrected after each sentence. Without a German voice the words run silently and the room says so.
+  Where less motion is asked for, the book does not fly but dissolves and is there again, open.
+  The voice was only ever tried with a stand-in, as the server has none.
+
+What this rests on:
+
+- The list of voices may be empty at first ([specification](https://webaudio.github.io/web-speech-api/), `getVoices()`), and
+  `voiceschanged` tells when it has changed ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis/voiceschanged_event)).
+  Here it is asked again before each sentence.
+- `localService` is false for voices of a remote service, which may cost time and bandwidth (same specification).
+- `charIndex` need not lie exactly on the border of a word (same specification), and on Android the `boundary` event does not fire as
+  expected ([MDN compatibility data](https://github.com/mdn/browser-compat-data/blob/main/api/SpeechSynthesisUtterance.json)).
+- On Android `pause()` ends the utterance ([MDN compatibility data](https://github.com/mdn/browser-compat-data/blob/main/api/SpeechSynthesis.json)).
+  So a pause here ends it everywhere, and reading goes on from the start of the line.
+- Chrome stops long utterances after about 15 seconds on some systems ([caniuse, note 2](https://caniuse.com/speech-synthesis), Chrome
+  issue 679437). So no utterance is longer than 120 characters.
+- Chrome speaks only once the page has been used ([source](https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/renderer/modules/speech/speech_synthesis.cc),
+  `IsAllowedToStartByAutoplay`). Click and Enter count as that.
+
+### Texts
+
+Free of rights in Germany, as each author has been dead for more than 70 years. Wording and old spelling as on Wikisource, read on
+1 January 2027; line numbers and notes left out.
+
+| Book | Author, year of death | Edition |
+|---|---|---|
+| [Mondnacht](https://de.wikisource.org/wiki/Mondnacht), [Sehnsucht](https://de.wikisource.org/wiki/Sehnsucht_(Eichendorff_II)) | Joseph von Eichendorff, 1857 | Sämmtliche Werke, vol. 1, 2nd ed., Voigt & Günther, Leipzig 1864 |
+| [Die Sternthaler](https://de.wikisource.org/wiki/Die_Sternthaler_(1857)) | Jacob Grimm, 1863, and Wilhelm Grimm, 1859 | Kinder- und Haus-Märchen, vol. 2, 7th ed., Dieterich, Göttingen 1857, p. 285 |
+| [Der Panther](https://de.wikisource.org/wiki/Der_Panther) | Rainer Maria Rilke, 1926 | Neue Gedichte, Insel-Verlag, Leipzig 1907, p. 37 |
+| [Herbsttag](https://de.wikisource.org/wiki/Herbsttag) | Rainer Maria Rilke, 1926 | Das Buch der Bilder, 2nd ed., Axel Junker, Berlin 1906, p. 48 |
+| [Der Lattenzaun](https://de.wikisource.org/wiki/Der_Lattenzaun), [Der Seufzer](https://de.wikisource.org/wiki/Der_Seufzer) | Christian Morgenstern, 1914 | Alle Galgenlieder, Bruno Cassirer, Berlin 1932, in the reprint of Diogenes, Zürich 1981, p. 54 and 33 |
 
 ## How it is made
 
@@ -92,12 +145,14 @@ nothing about a real card. What can be counted:
   beam and dust and draws fewer pixels.
   The rain of drops costs about what the one of strokes did: in software at 640 × 360, old and new in turn, 1143 and 1129 ms
   for "Hoch", 993 and 929 for "Mittel", 416 and 397 for "Niedrig". Not measured on a graphics card.
+  The books (`node scripts/pace.ts`, software, 640 x 360, "Hoch", without and with them, in turn, on a busy computer): at rest 310
+  and 349 ms, the day 345 and 326, the lamp 227 and 271.
 - C: the dearest. The height of the table is computed up to ten times for each of its pixels, for slope and shadow, and
   once for each of its 100,000 corners. A height map drawn once per frame would take most of that away.
 
 ## Sources and licences
 
-- **Own work:** the room, table, lamp, window, door, curtains and prints, guitar and cushions of B, the being, all shaders and motion.
+- **Own work:** the four books that open, the room, table, lamp, window, door, curtains and prints, guitar and cushions of B, the being, all shaders and motion.
 - **[Poly Haven](https://polyhaven.com), CC0** (may be shipped, no attribution needed), seen in the rendered pictures and
   the geometry in `public/room/`:
   - Models: modern_arm_chair_01, mid_century_lounge_chair, throw_pillows_01, modern_wooden_cabinet, potted_plant_01,
