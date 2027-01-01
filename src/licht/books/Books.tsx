@@ -54,19 +54,19 @@ const clothOf = (book: Book, shelf: Shelf, there: N, size: { t: number; h: numbe
   const patch = noise2(q.mul(38)).sub(0.5)
   const shiny = slub.mul(0.16).mul(visible(0.0009)).toVar()
   const n = facing().add(vec3(shiny.mul(0.5), slub.mul(0.07).mul(visible(0.0009)), 0)).normalize().toVar()
-  const base = vec3(uniform(new Color(book.cloth))).toVar()
+  const base = vec3(uniform(new Color(book.cloth))).mul(0.86).toVar()
   let cloth: N = base.mul(shiny.add(weave.mul(0.08)).add(patch.mul(0.16)).add(0.94))
   // The back has seen more light than the boards.
   const grey = vec3(dot(base, vec3(0.3, 0.6, 0.1)))
-  cloth = mix(cloth, mix(cloth, grey, 0.22).mul(1.16), spine)
+  cloth = mix(cloth, mix(cloth, grey, 0.20).mul(1.12), spine.mul(smoothstep(-0.02, 0.22, uv.x)).mul(smoothstep(1.02, 0.78, uv.x)))
   // Rubbed where hands and shelf touch: corners, edges, the two ends of the back and its joints.
   const ends = min(q.y, float(size.h).sub(q.y))
   const sides = mix(float(size.d).sub(q.x), min(abs(uv.x.add(0.01)), abs(uv.x.sub(1.01))).mul(size.t), spine)
   const rough = noise2(q.mul(900)).mul(0.6).add(noise2(q.mul(210)).mul(0.7))
-  const worn = smoothstep(0.62, 1.15, rough.add(smoothstep(0.007, 0, ends).mul(0.55)).add(smoothstep(0.0045, 0, sides).mul(0.42))).toVar()
-  cloth = mix(cloth, mix(base, vec3(0.62, 0.56, 0.45), 0.42), worn.mul(0.75))
+  const worn = smoothstep(0.95, 1.45, rough.add(smoothstep(0.005, 0, ends).mul(0.42)).add(smoothstep(0.0035, 0, sides).mul(mix(float(0.40), float(0.16), spine)))).toVar()
+  cloth = mix(cloth, mix(base, vec3(0.50, 0.45, 0.36), 0.40), worn.mul(0.7))
   const gilt = texture(map, vec2(mix(uv.x.mul(1 - SPINE).add(SPINE), uv.x.clamp(0.01, 0.99).mul(SPINE), spine), uv.y)).r
-  const stamped = gilt.mul(max(spine, is(part, CLOTH.board).mul(at.y.oneMinus()))).mul(smoothstep(0.35, 1.0, rough.add(worn)).mul(0.55).oneMinus()).toVar()
+  const stamped = gilt.mul(max(spine, is(part, CLOTH.board).mul(at.y.oneMinus()))).mul(smoothstep(0.85, 1.35, rough.add(worn)).mul(0.6).oneMinus()).toVar()
   // Gold shines where it throws the light to the eyes.
   const view = normalize(eye.sub(p))
   const shine = max(dot(n, normalize(view.add(from))), 0).pow(22)
@@ -79,7 +79,7 @@ const clothOf = (book: Book, shelf: Shelf, there: N, size: { t: number; h: numbe
   const open = among(p, n).mul(low(p)).mul(at.z).toVar()
   const warm = resting(p, n, at.z)
   const spark = vec3(1.0, 0.72, 0.32).mul(shine).mul(stamped).mul(dot(warm.add(gathered(p, n)), vec3(0.5)).add(0.12))
-  material.colorNode = dissolving(there, shelf.lit(colour, n, open).mul(dusk(p)).add(colour.mul(gathered(p, n).mul(max(open, 0.25)).add(warm))).add(spark))
+  material.colorNode = dissolving(there, shelf.lit(colour, n, open).mul(dusk(p)).add(colour.mul(gathered(p, n).mul(max(open, 0.25)).mul(0.5).add(warm))).add(spark))
   return material
 }
 
@@ -102,8 +102,8 @@ const paperOf = (shelf: Shelf, there: N, ink: N, high: number) => {
   const spot = smoothstep(0.86, 0.97, noise2(q.mul(150).add(id.mul(3.1)))).mul(smoothstep(0.45, 0.8, cloud))
   let paper: N = vec3(0.80, 0.725, 0.575).mul(cloud.mul(0.09).add(fibre.mul(0.07)).add(0.93))
   paper = mix(paper, vec3(0.66, 0.52, 0.34), smoothstep(0.014, 0, rim.add(cloud.mul(0.006))).mul(0.30).add(spot.mul(0.16)))
-  const black = letters.mul(ink).mul(noise2(q.mul(1100)).mul(0.14).add(0.86))
-  const printed = mix(paper, vec3(0.040, 0.034, 0.030), black.mul(0.94))
+  const black = smoothstep(0.02, 0.52, letters).mul(ink).mul(noise2(q.mul(1100)).mul(0.14).add(0.86))
+  const printed = mix(paper, vec3(0.040, 0.034, 0.030), black.mul(0.97))
   // The cut: leaves in groups, some a little forward; each line runs along it with a slight wave.
   const deep = uv.y.add(noise2(vec2(uv.x.mul(30), 3)).mul(0.0005))
   const lines = noise2(vec2(deep.mul(1400), uv.x.mul(9))).mul(0.55).add(noise2(vec2(deep.mul(3600).add(5), uv.x.mul(16))).mul(0.45).mul(visible(0.0006))).toVar()
@@ -112,8 +112,10 @@ const paperOf = (shelf: Shelf, there: N, ink: N, high: number) => {
   const colour = mix(mix(band, cut, edge), printed, page).toVar()
   const waves = vec3(noise2(q.mul(vec2(34, 16)).add(id)).sub(0.5).mul(0.10), noise2(q.mul(vec2(15, 30)).add(20).add(id)).sub(0.5).mul(0.10), 0).mul(page)
   const n = facing().add(waves).normalize().toVar()
-  const open = at.z.mul(among(p, n)).mul(mix(low(p), float(1), page.mul(0.5))).toVar()
-  const light = resting(p, n, at.w).add(through(p, n).mul(single)).add(gathered(p, n).mul(step(open, 0.9)).mul(edge).mul(0.5))
+  // Paper lights paper: in the fold it is never quite dark.
+  const sky = at.z.mul(0.76).add(0.24)
+  const open = sky.mul(among(p, n)).mul(mix(low(p), float(1), page.mul(0.5))).toVar()
+  const light = resting(p, n, at.w.mul(0.86).add(0.14)).add(through(p, n).mul(single)).add(gathered(p, n).mul(step(open, 0.9)).mul(edge).mul(0.5))
   material.colorNode = dissolving(there, shelf.lit(colour, n, open).mul(dusk(p)).add(colour.mul(light)))
   return material
 }

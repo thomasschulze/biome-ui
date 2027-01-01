@@ -30,8 +30,8 @@ const SHARE = 0.44
 /** Where the warm light comes from, seen from the book: beside the lamp, over the table. */
 export const FROM = new Vector3(-0.66, 0.30, 0.69).normalize()
 
-const ALONG = 26
-const LEAF = 16
+/** Corners along a page. A leaf has the same ones as the block, so that it lies close on it. */
+const ALONG = 22
 const ROWS = 5
 /** When each leaf starts, in seconds after the first, and how long it takes. Uneven, as no hand is a machine. */
 const LEAVES = [[0, 0.95], [0.20, 0.86], [0.31, 0.82], [0.40, 0.80], [0.52, 0.78], [0.60, 0.80], [0.74, 0.84], [0.95, 0.98]] as const
@@ -105,21 +105,35 @@ class Skin {
   }
 }
 
-/** The inverse of the integral of sin(x)/x, good to a hundredth up to 75 degrees. */
-const steep = (x: number) => {
-  let a = x
-  for (let i = 0; i < 4; i++) a -= (a - a ** 3 / 18 + a ** 5 / 600 - x) / (1 - a ** 2 / 6 + a ** 4 / 120)
-  return a
-}
-
 /** How a leaf lies on its block: it rises out of the fold, bends over and sinks a little to its edge. */
 const lying = (fold: Point, base: number, side: 1 | -1, rise: number, full: number, at: readonly number[]): Curve => {
   const wide = at[at.length - 1] as number
-  const sink = 0.07 * full
-  const goal = rise + (sink * wide) / 2
-  const reach = Math.max(0.006, Math.abs(goal) / 1.19)
-  const start = steep(goal / reach)
-  const way = (s: number) => base + side * (start * Math.exp(-s / reach) - (sink * s) / wide)
+  const sink = 0.09 * full
+  const reach = Math.max(0.006, Math.abs(rise) / 1.05)
+  // A tight bend at the fold and a wide, flat one over the whole page.
+  const bend = (s: number) => 0.84 * Math.exp(-s / reach) + 0.16 * Math.exp(-s / (reach * 5))
+  const sunk = (s: number) => (sink * s) / wide
+  // The bend it needs to end at the height of its block: nearly in line with that height, so a few steps find it.
+  const ends = (start: number) => {
+    let z = 0
+    for (let i = 1; i < at.length; i++) {
+      const [s0, s1] = [at[i - 1] as number, at[i] as number]
+      const s = (s0 + s1) / 2
+      z += Math.sin(start * bend(s) - sunk(s)) * (s1 - s0)
+    }
+    return z - rise
+  }
+  let [start, other] = [1, 0]
+  let miss = ends(other)
+  for (let i = 0; i < 4; i++) {
+    const now = ends(start)
+    if (Math.abs(now - miss) < 1e-9) break
+    const next = MathUtils.clamp(start - (now * (start - other)) / (now - miss), -1.35, 1.35)
+    other = start
+    miss = now
+    start = next
+  }
+  const way = (s: number) => base + side * (start * bend(s) - sunk(s))
   const points = [fold]
   for (let i = 1; i < at.length; i++) {
     const [s0, s1] = [at[i - 1] as number, at[i] as number]
@@ -191,7 +205,6 @@ export class Body {
   private readonly size: { t: number; h: number; d: number }
   private last = ''
   private readonly along: number[]
-  private readonly leaf: number[]
   private readonly light = new Vector3()
   private readonly back = new Quaternion()
 
@@ -199,8 +212,7 @@ export class Body {
     this.size = size
     this.wide = size.d - 0.0095
     this.high = size.h - SQUARE * 2
-    this.along = spaced(ALONG, this.wide, 1.7)
-    this.leaf = spaced(LEAF, this.wide, 1.35)
+    this.along = spaced(ALONG, this.wide, 1.55)
   }
 
   /** A face pulled up from `low` to `high` along a line. */
@@ -248,12 +260,10 @@ export class Body {
     const rise = (from: Point, a: number, side: 1 | -1) => (fold.x - from.x) * -Math.sin(a) * side + (fold.z - from.z) * Math.cos(a) * side
     const thick = { right: block * (1 - share), left: block * share }
     const flatTo = (q: number) => clamp(q / 0.006) * clamp(share / SHARE + 0.02)
-    const at = (along: readonly number[]) => ({
-      right: lying(fold, right, 1, thick.right - rise({ x: 0, z: 0 }, right, 1), flatTo(thick.right), along),
-      left: lying(fold, left, -1, thick.left - rise(hinge, left, -1), flatTo(thick.left), along),
-    })
-    const page = at(this.along)
-    const resting = at(this.leaf)
+    const page = {
+      right: lying(fold, right, 1, thick.right - rise({ x: 0, z: 0 }, right, 1), flatTo(thick.right), this.along),
+      left: lying(fold, left, -1, thick.left - rise(hinge, left, -1), flatTo(thick.left), this.along),
+    }
 
     // --- leaves in the air ---
     interface Flying {
@@ -269,20 +279,25 @@ export class Body {
         const lift = Math.sin(Math.PI * clamp(w))
         // Picked up at its outer edge, which leads; then the air holds that edge back.
         const lead = 0.62 * lift * Math.cos(Math.PI * (w * 0.75 + 0.16))
-        const share = this.leaf.map((s) => {
+        const share = this.along.map((s) => {
           const u = s / this.wide
           return clamp(w + lead * (u - 0.30) + skew * lift * row * (0.35 + u))
         })
-        const ways = share.map((k, i) => mix(resting.right.ways[i] as number, resting.left.ways[i] as number, k))
-        const [up, down] = [mix(right, left - Math.PI, w) + Math.PI / 2, mix(over[0], over[1], w)]
-        const points = [{ x: fold.x + Math.cos(up) * down, z: fold.z + Math.sin(up) * down }]
+        const ways = share.map((k, i) => mix(page.right.ways[i] as number, page.left.ways[i] as number, k))
+        const points = [fold]
         for (let i = 1; i < ways.length; i++) {
           const a = ((ways[i - 1] as number) + (ways[i] as number)) / 2
-          const step = (this.leaf[i] as number) - (this.leaf[i - 1] as number)
+          const step = (this.along[i] as number) - (this.along[i - 1] as number)
           const p = points[i - 1] as Point
           points.push({ x: p.x + Math.cos(a) * step, z: p.z + Math.sin(a) * step })
         }
-        return { points, ways }
+        // It lies on the others: a hair's breadth above them, on the side that looks out.
+        const above = points.map((p, i) => {
+          const k = share[i] as number
+          const [a, high] = [(ways[i] as number) + Math.PI / 2, mix(over[0], -over[1], k)]
+          return { x: p.x + Math.cos(a) * high, z: p.z + Math.sin(a) * high }
+        })
+        return { points: above, ways }
       })
     const shown = { left: base * 2, right: base * 2 + 1 }
     if (gone < 1 && gone > 0)
@@ -311,8 +326,16 @@ export class Body {
       leaves: flying.map((f) => f && thin((f.curves[middle] as Curve).points)),
     }
     const closed = cover <= 0
-    const light = (line: Curve, side: 1 | -1, others: Point[][]) =>
-      line.points.map((p, i) => (closed ? ([0.25, 0] as [number, number]) : openness(p, (line.ways[i] as number) + (side * Math.PI) / 2, towards, others)))
+    const light = (line: Curve, side: 1 | -1, others: Point[][]) => {
+      let lit = line.points.map((p, i): [number, number] => (closed ? [0.25, 0] : openness(p, (line.ways[i] as number) + (side * Math.PI) / 2, towards, others)))
+      // Paper passes light on: the shade in the fold has no hard border.
+      for (let n = 0; n < 2; n++)
+        lit = lit.map(([a, b], i) => {
+          const [l, r] = [lit[Math.max(0, i - 1)] as [number, number], lit[Math.min(ALONG - 1, i + 1)] as [number, number]]
+          return [a / 2 + (l[0] + r[0]) / 4, b / 2 + (l[1] + r[1]) / 4]
+        })
+      return lit
+    }
     const air = (but: number) => shadows.leaves.filter((l, i): l is Point[] => l !== null && i !== but)
 
     const [low, high] = [SQUARE, h - SQUARE]
@@ -344,7 +367,7 @@ export class Body {
     flying.forEach((f, i) => {
       for (const s of [1, -1] as const) {
         const lit = f && light(f.curves[middle] as Curve, s, [shadows.right, ...(has ? [shadows.left] : []), shadows.cover, ...air(i)])
-        for (let k = 0; k < LEAF; k++)
+        for (let k = 0; k < ALONG; k++)
           for (let j = 0; j < ROWS; j++) {
             if (!f) {
               paper.corner(0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0)
@@ -358,12 +381,12 @@ export class Body {
             const rows = ((Math.min(ROWS - 1, j + 1) - Math.max(0, j - 1)) / (ROWS - 1)) * this.high
             const ny = -((above.x - below.x) * Math.cos(a) + (above.z - below.z) * Math.sin(a)) / rows
             const n = Math.hypot(1, ny)
-            const u = (this.leaf[k] as number) / this.wide
+            const u = (this.along[k] as number) / this.wide
             const [sky, key] = (lit as [number, number][])[k] as [number, number]
             // 10 and more: a single leaf, through which light falls.
             paper.corner(p.x, mix(low, high, j / (ROWS - 1)), p.z, Math.cos(a) / n, ny / n, Math.sin(a) / n, s > 0 ? u : 1 - u, j / (ROWS - 1), PAPER.page, 10 + (s > 0 ? f.front : f.back), sky, key)
           }
-        paper.join(LEAF, ROWS, s < 0)
+        paper.join(ALONG, ROWS, s < 0)
       }
     })
 
@@ -415,7 +438,7 @@ export class Body {
     })
     this.wall(binding, { points: skin, ways }, 1, [0, h], false, (i, v) => [us[i] as number, v, CLOTH.spine, 0, 1, 0])
     const inner = skin.map((p, i): Point => ({ x: p.x + Math.sin(ways[i] as number) * 0.0016, z: p.z - Math.cos(ways[i] as number) * 0.0016 }))
-    this.wall(binding, { points: inner, ways }, -1, [0, h], true, () => [0, 0, CLOTH.inside, 0, 0.3, 0])
+    this.wall(binding, { points: inner, ways }, -1, [0, h], true, (_, v) => [0.5, v, CLOTH.inside, 0, 0.45, 0])
     this.lid(binding, skin, inner, h, 1, false, (i) => [us[i] as number, 1, CLOTH.edge, 0, 1, 0])
     this.lid(binding, skin, inner, 0, -1, true, (i) => [us[i] as number, 0, CLOTH.edge, 0, 1, 0])
     // Headband: a thin striped roll at the back of the leaves, head and foot.

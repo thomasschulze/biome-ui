@@ -66,7 +66,8 @@ export const print = (book: Book, wide: number, high: number): Printed => {
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.fillStyle = '#000'
   g.fillRect(0, 0, g.canvas.width, g.canvas.height)
-  g.fillStyle = '#fff'
+  g.fillStyle = g.strokeStyle = '#fff'
+  g.lineJoin = 'round'
   const on = (page: number) => g.setTransform(CELL.wide / W, 0, 0, CELL.high / H, (page % SHEETS.across) * CELL.wide, Math.floor(page / SHEETS.across) * CELL.high)
   // The inner margin is narrower, and the left page is the even one.
   const left = (page: number) => (page % 2 ? MARGIN.inner : MARGIN.outer)
@@ -98,6 +99,9 @@ export const print = (book: Book, wide: number, high: number): Printed => {
     for (const w of line.words) {
       const own = g.measureText(w).width
       g.fillText(w, x, y)
+      // Lead type bites into the paper: a little heavier than the same letter on a screen.
+      g.lineWidth = line.size * 0.022
+      g.strokeText(w, x, y)
       if (read) words.push({ page, u: (x + own / 2) / W, v: 1 - (y - line.size * 0.25) / H })
       x += own + between
     }
@@ -167,11 +171,11 @@ export const print = (book: Book, wide: number, high: number): Printed => {
     page = at
     y = MARGIN.top + 40 * (at % 2)
     number(at, 20 + at)
-    const font = serif(48)
+    const font = serif(44)
     for (let k = 0; k < stanzas.length; k++) {
-      const lines = (stanzas[(k * 3 + at + 1) % stanzas.length] as string).split('\n').flatMap((v) => broken(v, font, room, 0))
-      if (y + lines.length * 71 > H - MARGIN.foot) break
-      for (const words of lines) put({ words, x: 20, size: 48, font, full: 0, drop: 71 }, false)
+      const lines = (stanzas[(k + at * 2 + 1) % stanzas.length] as string).split('\n').flatMap((v) => broken(v, font, room, 0))
+      if (y + lines.length * 65 > H - MARGIN.foot) break
+      for (const words of lines) put({ words, x: 0, size: 44, font, full: 0, drop: 65 }, false)
       y += 42
     }
   }

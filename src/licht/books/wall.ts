@@ -33,7 +33,7 @@ const from = vec3(FROM.x, FROM.y, FROM.z)
 const pool: N = Fn(([p, ripple]: N[]) => {
   const off = p.sub(glance).div(vec3(0.155, 0.125, 0.3))
   const wide = p.sub(vec3(0.42, 0.55, -3.45)).div(vec3(0.34, 0.24, 0.34))
-  return exp(dot(off, off).negate()).mul(0.55).add(exp(dot(wide, wide).negate()).mul(0.45)).mul(ripple.mul(0.10).add(1))
+  return exp(dot(off, off).negate()).mul(0.55).add(exp(dot(wide, wide).negate()).mul(0.45)).mul(ripple.mul(0.05).add(1))
 })
 const WARM = [1, 0.90, 0.74] as const
 const rippling = (p: N) => net(vec2(p.x.mul(34).add(p.z.mul(20)), p.y.mul(30)), life.mul(0.9))
@@ -56,7 +56,7 @@ export const gathered: N = Fn(([p, n]: N[]) => {
       const above = abs(hit.y.sub(row.board + 0.097)).sub(0.097)
       const cast = smoothstep(blur, blur.negate(), beside).mul(smoothstep(blur, blur.negate(), above)).mul(step(0.0005, depth)).mul(standing)
       const facing = max(dot(n, from).add(0.10), 0)
-      l.addAssign(vec3(...WARM).mul(pool(p, ripple)).mul(facing).mul(open.node).mul(away.node.mul(0.6).oneMinus()).mul(cast.mul(0.92).oneMinus()).mul(0.62))
+      l.addAssign(vec3(...WARM).mul(pool(p, ripple)).mul(facing).mul(open.node).mul(away.node.mul(0.6).oneMinus()).mul(cast.mul(0.92).oneMinus()).mul(0.42))
     })
   })
   return l
@@ -64,7 +64,7 @@ export const gathered: N = Fn(([p, n]: N[]) => {
 /** The same light on the book itself. `seen`: how much of it gets past the other leaves. */
 export const resting: N = Fn(([p, n, seen]: N[]) => {
   const facing = max(dot(n, from).add(0.06), 0).div(1.06)
-  return vec3(...WARM).mul(pool(p, rippling(p))).mul(facing).mul(seen).mul(open.node).mul(away.node.mul(0.6).oneMinus()).mul(1.35)
+  return vec3(...WARM).mul(pool(p, rippling(p))).mul(facing).mul(seen).mul(open.node).mul(away.node.mul(0.6).oneMinus()).mul(0.98)
 })
 /** Light that has gone through a raised leaf: the eyes are on its other side. */
 export const through: N = Fn(([p, n]: N[]) => vec3(1, 0.80, 0.52).mul(pool(p, float(0))).mul(max(dot(n, from).negate(), 0)).mul(open.node).mul(0.42))
@@ -79,7 +79,10 @@ const stood: N = Fn(([p]: N[]) => {
       const dz = p.z.sub(f.z.add(row.front))
       const off = length(vec2(max(dx, 0), max(dz, 0)))
       const soft = f.w.add(0.007)
-      s.mulAssign(exp(off.div(soft).negate()).mul(float(0.007).div(soft)).mul(0.62).oneMinus())
+      const held = float(0.007).div(soft)
+      // The dark line where it touches, and the wide shade before something as high as a book.
+      s.mulAssign(exp(off.div(soft).negate()).mul(held).mul(0.62).oneMinus())
+      s.mulAssign(exp(off.div(0.045).negate()).mul(held).mul(step(0.012, f.z)).mul(0.55).oneMinus())
     }
   })
   return s
