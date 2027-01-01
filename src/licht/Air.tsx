@@ -1,11 +1,11 @@
-/** What the sun shows in the air: its beam, the dust in it, and the small cloud over the afternoon. */
+/** What the sun shows in the air: its beam and the dust in it. */
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import { AdditiveBlending, BackSide, InstancedBufferAttribute, InstancedBufferGeometry, MeshBasicNodeMaterial, PlaneGeometry, SphereGeometry, Vector3, type BufferAttribute, type Mesh } from 'three/webgpu'
 import { EYE, TABLE } from '../room/places.ts'
 import { now } from '../story/story.ts'
-import { fbm2, hash21, noise2, T, type N } from '../tsl.ts'
-import { ASIDE, CAST, DEPTH, HEIGHT, inBeam, RAIN, SUN, xOf } from './day.ts'
+import { hash21, noise2, T, type N } from '../tsl.ts'
+import { CAST, DEPTH, HEIGHT, inBeam, SUN, xOf } from './day.ts'
 import { sunward } from './water.ts'
 import { tides } from './director.ts'
 
@@ -68,37 +68,6 @@ export const Dust = ({ count }: { count: number }) => {
     return { g, m }
   }, [count])
   return <mesh geometry={g} material={m} frustumCulled={false} renderOrder={7} />
-}
-
-export const CLOUD = HEIGHT + 0.27
-
-export const Cloud = () => {
-  const { plane, m } = useMemo(() => {
-    const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
-    const q = uv().sub(0.5).mul(2).toVar()
-    const come = tides.rain.node as N
-    const puff = (o: N) => {
-      const p = q.add(o).div(come.mul(0.5).add(0.5))
-      const base = length(p.sub(vec2(-0.36, -0.12)).mul(vec2(1.7, 2.2))).oneMinus().max(0)
-        .add(length(p.sub(vec2(0.04, 0.06)).mul(vec2(1.5, 1.7))).oneMinus().max(0))
-        .add(length(p.sub(vec2(0.42, -0.10)).mul(vec2(1.8, 2.4))).oneMinus().max(0))
-      const drift = vec2(now.life.mul(0.05), now.life.mul(-0.02))
-      return base.add(fbm2(p.mul(2.8).add(drift)).sub(0.5).mul(0.95)).add(fbm2(p.mul(7).sub(drift)).sub(0.5).mul(0.35))
-    }
-    const d = puff(vec2(0, 0)).toVar()
-    const lit = d.sub(puff(vec2(0.03, 0.14))).mul(0.8).add(0.5).clamp(0, 1)
-    m.colorNode = vec3(mix(vec3(0.12, 0.145, 0.19), vec3(0.80, 0.80, 0.79), lit.mul(smoothstep(-0.5, 0.5, q.y)).mul(0.85).add(0.08)))
-    m.opacityNode = smoothstep(0.22, 0.95, d).mul(smoothstep(1, 0.7, length(q))).mul(smoothstep(0, 0.6, come)).mul(tides.dry.node.mul(0.3).oneMinus()).mul(0.88)
-    return { plane: new PlaneGeometry(0.40, 0.21), m }
-  }, [])
-  const mesh = useRef<Mesh>(null)
-  useFrame(({ camera }) => {
-    if (!mesh.current) return
-    mesh.current.quaternion.copy(camera.quaternion)
-    mesh.current.position.x = RAIN + ASIDE * tides.dry.value
-    mesh.current.visible = tides.rain.value > 0.001
-  })
-  return <mesh ref={mesh} geometry={plane} material={m} position={[RAIN, CLOUD + 0.03, DEPTH]} renderOrder={6} />
 }
 
 /** Noon: the sun breaks through the water, down to the table. */

@@ -55,6 +55,10 @@ window.licht = () => ({ focus: stage.director.focus, ...Object.fromEntries(Objec
 window.story = () => now.time.value as number
 if (filmed) {
   film.time = 0
+  const act = query.get('act')
+  if (act === 'shower' || act === 'rain') film.act = act
+  const [yaw, pitch, fov, far] = (query.get('view') ?? '').split(',').map((value) => ({ value: Number(value) }))
+  if (yaw && pitch && fov && far) film.view = { yaw, pitch, fov, far }
   window.shoot = (t, type = 'image/jpeg') => {
     film.time = t
     advance(t * 1000)

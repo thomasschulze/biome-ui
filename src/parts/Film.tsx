@@ -11,7 +11,15 @@ import { hash21, T, type N } from '../tsl.ts'
 const { pass, uv, vec2, vec3, vec4, float, dot, mix, smoothstep, length, uniform } = T
 
 /** Filmed, the time comes from outside and not from a clock. */
-export const film: { time: number | null } = { time: null }
+interface Still {
+  value: number
+}
+export const film: {
+  time: number | null
+  /** Sketch B: what is played, and a fixed view instead of the director's, for a close look. */
+  act: 'day' | 'shower' | 'rain'
+  view: Record<'yaw' | 'pitch' | 'fov' | 'far', Still> | null
+} = { time: null, act: 'day', view: null }
 
 const STOCK = {
   // Teal shadows, amber lights, heavy grain, dark corners.

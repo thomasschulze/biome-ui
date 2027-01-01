@@ -6,6 +6,7 @@ import { uniform } from 'three/tsl'
 import { MathUtils, Vector3 } from 'three/webgpu'
 import { BULB, wayAt } from '../room/places.ts'
 import { now } from '../story/story.ts'
+import { weather } from './weather.ts'
 
 export type Focus = 'rest' | 'day' | 'lamp' | 'way'
 
@@ -51,7 +52,7 @@ export const tides = {
   late: new Tide(0.9, 0.7),
   early: new Tide(1.2, 0.8),
   /** What the water shows of them: 0 the rain on the way, 1 the rain drawn aside. */
-  dry: new Tide(1.6, 1.1),
+  dry: new Tide(2.1, 1.7),
   way: new Tide(3.4, 1.8),
   /** What the person says, on the table or on the wall. */
   speech: new Tide(0.9, 0.7),
@@ -112,6 +113,8 @@ export class Director {
   private warned = false
   private warming = false
   private stir = 0
+  /** For a film of the rain alone: says by hand whether it is drawn aside. */
+  aside: boolean | null = null
 
   /** Words lie on the surface while they are still being said. */
   hear(text: string): void {
@@ -183,6 +186,12 @@ export class Director {
     this.onTell('')
   }
 
+  warn(): void {
+    this.warned = true
+    this.sinceWarn = 0
+    this.onTell('Um 14:30 wirst du nass. Geh um 14:20, dann bleibst du trocken.')
+  }
+
   step(dt: number, calm = 1): void {
     this.life += dt * calm
     now.life.value = this.life
@@ -203,18 +212,14 @@ export class Director {
       this.warming = false
     }
     // Unasked, once the day has been read, and after the lamp.
-    if (this.focus === 'day' && rain.raw >= 1 && !this.warned && (warm.raw >= 1 || this.sinceDay > 9)) {
-      this.warned = true
-      this.sinceWarn = 0
-      this.onTell('Um 14:30 wirst du nass. Geh um 14:20, dann bleibst du trocken.')
-    }
+    if (this.focus === 'day' && rain.raw >= 1 && !this.warned && (warm.raw >= 1 || this.sinceDay > 9)) this.warn()
     if (this.warned) this.sinceWarn += dt
     const advice = this.warned && this.focus !== 'way'
     late.want = advice && this.sinceWarn > 0.5 ? 1 : 0
     early.want = advice && this.sinceWarn > 2.3 ? 1 : 0
     // By hand both can be compared: the water follows the gaze from one sentence to the other.
     const atLate = this.focus === 'day' && this.gaze.byHand && this.sinceWarn > 5 && this.gaze.x > 0.12 && this.gaze.y < 0.1
-    dry.want = this.warned && this.sinceWarn > 2.3 && !atLate ? 1 : 0
+    dry.want = (this.aside ?? (this.warned && this.sinceWarn > 2.3 && !atLate)) ? 1 : 0
     way.want = this.focus === 'way' && this.sinceWay > 0.25 ? 1 : 0
     if (this.focus === 'way') this.sinceWay += dt
     if (this.focus === 'way' && this.sinceWay > 11) this.home()
@@ -223,6 +228,7 @@ export class Director {
     now.rain.value = rain.value
     now.day.value = day.value
     now.way.value = way.value
+    weather.step(this.life, dt * calm, rain.value, dry.value, day.value)
 
     this.steer(dt, calm)
   }
@@ -283,12 +289,28 @@ const script: [at: number, act: (d: Director) => void][] = [
   [13.6, (d) => d.gesture()],
   [18.0, (d) => d.home()],
 ]
+/** The rain alone: it comes at 3.1, is drawn aside from 5.2 and returns from 7.4. */
+const shower: typeof script = [
+  [0, (d) => (d.aside = false)],
+  [0.1, (d) => d.say(ASK)],
+  [3.6, (d) => d.warn()],
+  [5.2, (d) => (d.aside = true)],
+  [7.4, (d) => (d.aside = false)],
+]
+/** Steady rain, from 5 on. */
+const rain: typeof script = [
+  [0, (d) => (d.aside = false)],
+  [0.1, (d) => d.say(ASK)],
+]
+const scripts = { day: script, shower, rain }
+export type Act = keyof typeof scripts
 
 /** Computes the director at a moment of the film. Always the same for the same moment. */
 export class Film {
   private director: Director
   private time = 0
   private next = 0
+  act: Act = 'day'
   private readonly make: () => Director
   constructor(make: () => Director) {
     this.make = make
@@ -300,10 +322,12 @@ export class Film {
         tide.want = 0
         tide.step(1000)
       }
+      weather.reset()
       this.director = this.make()
       this.time = this.next = 0
     }
     const dt = 1 / 120
+    const script = scripts[this.act]
     while (this.time + dt / 2 < t) {
       while (script[this.next] && (script[this.next] as (typeof script)[number])[0] <= this.time) script[this.next++]?.[1](this.director)
       this.director.step(dt)

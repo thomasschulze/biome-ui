@@ -47,7 +47,14 @@ A and C still play a script: Enter or a click is the gesture, the pointer at the
 
 - **Water** (`src/licht/water.ts`, `Stream.tsx`): a distance field that a ray finds in the shader. The light is bent on the way
   in and out and meets the real table, wall or floor behind. Its refraction is 1.24 instead of 1.33, so more of the room
-  stays recognisable.
+  stays recognisable, and the light that comes out is turned partly back for the same reason, more so in the lamp view, where the stream is out of focus. Fine waves live
+  only in the slope of its skin, not in its shape.
+- **Rain** (`weather.ts`, `Shower.tsx`): each drop is simulated on the processor. It is born in the cloud, falls freely with
+  the wind, and lands on the stream or the table; rings, crown, droplets and the wet spot follow from that landing, so no
+  drop ends in the air. When the cloud is drawn aside, the rain in the air trails behind it. What is seen is the way a drop
+  takes while the shutter is open (1/48 s), never thinner than a pixel but fainter instead. The cloud is a small volume
+  through which the light is followed. Made brighter than true: the threads, as real ones of this size would hardly be seen.
+  `surface.ts` repeats the curves of the stream for the processor: change both together.
 - **Light on the table:** follows the same curve and thickness as the water. The bright net comes from the slope of small
   waves: where neighbouring rays meet, it is bright.
 - **Director** (`director.ts`): film and hand use the same acts. Everything grows and flows back in its own time and can turn
@@ -62,6 +69,8 @@ A and C still play a script: Enter or a click is the gesture, the pointer at the
 - **Being:** `scripts/room/wesen.py` sculpts its body from distance fields. Limbs and fan are rebuilt every frame.
 - **Story:** `src/story/story.ts`. Everything on screen is a function of its time.
 - **Clips:** `npm run film -- <address> <a|b|c> <folder> 0-20@24` (A and C: `0-13@24`), computed frame by frame, without a graphics card.
+- The rain close up: a last argument such as `'act=rain&view=8,-13,16,1.9'` after width, height and part plays steady
+  rain and holds the view (yaw, pitch, field of view, sharp at); `act=shower` lets it come, part and return.
 - `scripts/live.ts` plays A or C with pointer and Enter on the real clock and prints errors.
 
 To make the room again, with Python 3.13 and `bpy`, `numpy`, `pillow`, `scikit-image` and `OpenEXR`: download the assets
@@ -81,6 +90,8 @@ nothing about a real card. What can be counted:
 - B: the water is the dearest part, up to 26 steps of a ray for each pixel in its box, then the depth of field and the beam
   of sun (14 steps for each pixel). "Mittel" leaves out the depth of field and shortens both rays, "Niedrig" also leaves out
   beam and dust and draws fewer pixels.
+  The rain of drops costs about what the one of strokes did: in software at 640 × 360, old and new in turn, 1143 and 1129 ms
+  for "Hoch", 993 and 929 for "Mittel", 416 and 397 for "Niedrig". Not measured on a graphics card.
 - C: the dearest. The height of the table is computed up to ten times for each of its pixels, for slope and shadow, and
   once for each of its 100,000 corners. A height map drawn once per frame would take most of that away.
 
@@ -96,4 +107,9 @@ nothing about a real card. What can be counted:
   - Textures: clay_plaster, white_plaster_02, dark_planks, wood_floor, plank_flooring_02, natural_walnut_veneer, oak_veneer_01;
     for the cushions of B rough_linen and poly_wool_herringbone.
   - HDRIs (light and view outside): evening_road_01, tree_lined_driveway, suburban_field_01.
+- **Rain, ideas and numbers, no code taken:** Garg and Nayar, *Photorealistic rendering of rain streaks* (2006, threads of
+  uneven brightness from trembling drops) and *Photometric model of a rain drop* (2004, a drop gathers light from a wide
+  angle); Marshall and Palmer (1948, many small drops, few large); Atlas and others (1973, fall speed by size); Rayleigh's
+  formula for how fast a drop trembles; Schneider and Vos, *Real-time volumetric cloudscapes of Horizon Zero Dawn* (2015,
+  noise for the cloud); Yarin, *Drop impact dynamics* (2006, crown and jet).
 - **Fonts, SIL Open Font License 1.1**, from the `@fontsource` packages: Newsreader (A), Hanken Grotesk (B), Marcellus (C).
