@@ -37,13 +37,15 @@ def blur(a, r):
     return a
 
 
+# The weather in the window of B, if it has been rendered too.
+LAYERS = ['day', 'lamp'] + [l for l in ('overcast', 'evening') if os.path.exists(f'{SRC}/row_{l}.exr')]
 info = {}
 for what, name in (('room', 'shelf'), ('row', 'row')):
-    for layer in ('day', 'lamp'):
+    for layer in LAYERS:
         a = read(f'{what}_{layer}')
         peak = float(np.percentile(a, 99.9))
         info[f'{name}_{layer}'] = round(peak, 4)
-        save((np.maximum(a, 0) / peak) ** (1 / 4), f'{name}_{layer}', 90)
+        save((np.maximum(a, 0) / peak) ** (1 / 4), f'{name}_{layer}', 90 if layer in ('day', 'lamp') else 84)
     save(np.clip(read(f'{what}_albedo'), 0, 1) ** (1 / 2.2), f'{name}_albedo', 84)
     open_ = read(f'open_{what}')
     day = smaller(read(f'{what}_day'), open_.shape)
@@ -53,7 +55,7 @@ for what, name in (('room', 'shelf'), ('row', 'row')):
     save(np.repeat(share[..., None], 3, 2), f'{name}_cast', 88)
 
 # Which way the ball looks at each pixel, then the six sides that explain what is seen best. Axes as in three.js.
-for layer in ('day', 'lamp'):
+for layer in LAYERS:
     a = read(f'probe_{layer}')
     h, w = a.shape[:2]
     lon, lat = np.meshgrid(np.radians(np.linspace(*BALL['view'][:2], w * 2 + 1)[1::2]), np.radians(np.linspace(*BALL['view'][:1:-1], h * 2 + 1)[1::2]))

@@ -6,6 +6,8 @@ import { uniform } from 'three/tsl'
 import { Vector2 } from 'three/webgpu'
 import type { Director } from '../director.ts'
 import { Tide } from '../tide.ts'
+import type { Printed } from './pages.ts'
+import { WAY } from './pose.ts'
 import row from './row.json'
 import { layOut, spoken, wordAt, type Script } from './script.ts'
 import { BOOKS, type Book } from './texts.ts'
@@ -16,7 +18,7 @@ export const bookTides = {
   /** The eyes are at the books: the room steps back a little, light gathers on the spines. */
   near: new Tide(1.5, 1.4),
   /** The chosen book leaves the row and opens. */
-  open: new Tide(3.6, 2.6),
+  open: new Tide(WAY, 3.9),
   /** The words on the wall. */
   script: new Tide(0.9, 1.2),
   /** The newest line of them. */
@@ -62,6 +64,9 @@ export class Reading {
   mute = false
   word = -1
   script: Script | null = null
+  /** What stands on the pages, and which two of them lie open: in between, a leaf is turning. */
+  printed: Printed | null = null
+  spread = 0
   private next = -1
   private since = 0
   private wait = 0
@@ -85,7 +90,7 @@ export class Reading {
 
   reset(): void {
     hush()
-    Object.assign(this, { pick: -1, chosen: -1, paused: false, word: -1, script: null, next: -1, called: false, since: 0, wait: 0, beam: 0.35, clock: 0, pace: 1, voice: 'none', over: 0, typed: '', message: '', shown: '' })
+    Object.assign(this, { pick: -1, chosen: -1, paused: false, word: -1, script: null, printed: null, spread: 0, next: -1, called: false, since: 0, wait: 0, beam: 0.35, clock: 0, pace: 1, voice: 'none', over: 0, typed: '', message: '', shown: '' })
     this.out.fill(0)
   }
 
@@ -283,6 +288,7 @@ export class Reading {
       this.chosen = wanted
       this.script = null
       this.word = -1
+      this.spread = 0
       if (wanted >= 0) this.since = Math.min(this.since, 0)
     }
     const reads = d.focus === 'read' && this.chosen >= 0 && this.chosen === wanted
@@ -300,6 +306,7 @@ export class Reading {
     t.script.want = reads && this.script ? 1 : 0
     t.away.want = d.focus === 'read' && this.turned ? 1 : 0
     this.read(dt)
+    this.leaf(dt)
     if (this.over) {
       this.over += dt
       if (this.over > 4.5) {
@@ -311,6 +318,15 @@ export class Reading {
     for (const tide of Object.values(t)) if (tide !== t.note && tide !== t.fresh) tide.step(dt)
     this.light(dt)
     this.note(dt, reads)
+  }
+
+  /** A leaf turns with the last word of a page, so that the next one is there when it is read. */
+  private leaf(dt: number): void {
+    const { printed, word } = this
+    if (!printed || word < 0) return
+    const soon = printed.words[word + 1] ?? printed.words[word]
+    const to = soon ? soon.page >> 1 : this.spread
+    if (to > this.spread) this.spread = Math.min(to, this.spread + dt / 1.5, Math.floor(this.spread) + 1)
   }
 
   /** From word to word: as the voice tells, or else as long as each should take. */

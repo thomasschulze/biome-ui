@@ -9,6 +9,7 @@ book has moved, comes from rendering things that cast their shadow without being
 
   room_day, room_lamp, room_albedo   sideboard and wall; the whole row only casts its shadow
   row_day, row_lamp, row_albedo      the volumes; our four books only cast theirs
+  ..._overcast, ..._evening          the same for the weather in the window, where room.py knows these layers
   open_room, open_row                day once more, with an open book leaning in front of the row, for its shadow alone
   probe_day, probe_lamp              a white ball in front of the row: the light that reaches it from every side
   geometry                           books.bin (the volumes) and row.json (where our books stand)
@@ -94,11 +95,15 @@ if JOB == 'geometry':
 
 hidden = {'room': row + ours, 'row': ours, 'open': ours + (row if JOB == 'open_room' else []), 'probe': ours}[WHAT]
 if WHAT == 'open':
-    # Two flat halves are enough for a shadow. The same pose as the open book in src/licht/books/pose.ts.
+    # Two halves as thick as boards and leaves are enough for a shadow. The same pose as the open book in src/licht/books/pose.ts:
+    # it leans back 18 degrees with its foot on the board and its back at the row; the halves are lifted by 4 and 7 degrees.
     halves = []
     for s in (-1, 1):
-        h = box('half', (0, -0.006, 0), (0.137, 0.006, 0.205), ours[0].data.materials[0], 0)
-        h.matrix_world = Matrix.Translation((0.42, 3.463, BOARD)) @ Matrix.Rotation(math.radians(-17), 4, 'X') @ Matrix.Rotation(math.radians(-s * 12 + (180 if s < 0 else 0)), 4, 'Z')
+        h = box('half', (0.002, -0.012, 0), (0.138, 0.003, 0.206), ours[0].data.materials[0], 0)
+        turn = -4 if s > 0 else 7
+        side = Matrix.Scale(s, 4, (1, 0, 0))
+        foot = FRONT - 0.0041 - 0.206 * math.sin(math.radians(18))
+        h.matrix_world = Matrix.Translation((0.42, foot, BOARD)) @ Matrix.Rotation(math.radians(-18), 4, 'X') @ Matrix.Rotation(math.radians(turn), 4, 'Z') @ side
         halves.append(h)
     hidden += halves
 for o in hidden:

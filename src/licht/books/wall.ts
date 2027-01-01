@@ -1,17 +1,19 @@
 /** What the books do to the room around them: it steps back for the words, light gathers, words are written in light. */
-import { Vector4 } from 'three/webgpu'
+import { Vector3, Vector4 } from 'three/webgpu'
 import type { Place } from '../../room/Room.tsx'
 import { now } from '../../story/story.ts'
 import { noise2, T, type N } from '../../tsl.ts'
 import { net } from '../water.ts'
+import { FROM } from './pose.ts'
 import { bookTides, lights } from './reading.ts'
 import { board, LEFT, metres, NOTE, ROWS, SHEET, TEXT } from './writing.ts'
 import row from './row.json'
 
-const { Fn, If, vec2, vec3, float, mix, smoothstep, texture, floor, fract, max, abs, exp, dot, length, normalize, step, dFdx, dFdy, uniformArray } = T
+const { Fn, If, vec2, vec3, float, mix, smoothstep, texture, floor, fract, max, abs, exp, dot, length, step, dFdx, dFdy, uniform, uniformArray } = T
 const life = now.life
 const { near, open, script, fresh, note, away } = bookTides
 
+const LEAN = (18 * Math.PI) / 180
 /** Where our books stand on the board: middle, half their thickness, how far they stick out of the row, how high they are lifted. */
 export const feet = Array.from({ length: 4 }, () => new Vector4(0, 0.01, 0, 0))
 const feetNode = uniformArray(feet)
@@ -23,21 +25,49 @@ export const dusk: N = Fn(([p]: N[]) => {
   return float(1).sub(near.node.mul(float(0.34).add(pool.mul(0.30)))).sub(script.node.mul(pool).mul(0.08))
 })
 
-/** The light the assistant gathers at the books: on the spines, and then on the open pages. */
+/** How much the book that is out stands in the light, 0 to 1, and where on its pages the light rests. */
+export const standing = uniform(0)
+export const glance = uniform(new Vector3(0.40, 0.56, -3.47))
+const from = vec3(FROM.x, FROM.y, FROM.z)
+/** The warm light, thrown over from the lit table: strongest where it rests, weaker towards the corners. */
+const pool: N = Fn(([p, ripple]: N[]) => {
+  const off = p.sub(glance).div(vec3(0.155, 0.125, 0.3))
+  const wide = p.sub(vec3(0.42, 0.55, -3.45)).div(vec3(0.34, 0.24, 0.34))
+  return exp(dot(off, off).negate()).mul(0.55).add(exp(dot(wide, wide).negate()).mul(0.45)).mul(ripple.mul(0.10).add(1))
+})
+const WARM = [1, 0.90, 0.74] as const
+const rippling = (p: N) => net(vec2(p.x.mul(34).add(p.z.mul(20)), p.y.mul(30)), life.mul(0.9))
+
+/** The light the assistant gathers at the books: on the spines, and then around the open book, which casts its shadow. */
 export const gathered: N = Fn(([p, n]: N[]) => {
   const l = vec3(0).toVar()
   If(near.node.greaterThan(0.0005).and(p.z.lessThan(-3.0)).and(p.z.greaterThan(-3.75)).and(p.y.greaterThan(0.43)), () => {
-    const ripple = net(vec2(p.x.mul(34).add(p.z.mul(20)), p.y.mul(30)), life.mul(0.9)).toVar()
+    const ripple = rippling(p).toVar()
     const along = p.x.sub(lights.beam).div(0.052)
     const high = smoothstep(0.43, 0.46, p.y).mul(smoothstep(0.72, 0.60, p.y))
     l.assign(vec3(1, 0.90, 0.72).mul(exp(along.mul(along).negate())).mul(high).mul(ripple.mul(0.36).add(0.30)).mul(near.node).mul(open.node.mul(0.9).oneMinus()))
-    // As if thrown up from the sunny table: from the front, a little from the left.
-    const facing = max(dot(n, normalize(vec3(-0.42, 0.14, 0.90))), 0)
-    const from = p.sub(vec3(0.42, 0.555, -3.42)).div(vec3(0.17, 0.14, 0.17))
-    l.addAssign(vec3(1, 0.93, 0.80).mul(exp(dot(from, from).negate())).mul(smoothstep(0.43, 0.445, p.y)).mul(facing).mul(ripple.mul(0.20).add(1.0)).mul(open.node).mul(away.node.mul(0.6).oneMinus()).mul(1.3))
+    If(open.node.greaterThan(0), () => {
+      // Back along the light to the plane the book leans in.
+      const m = vec3(0, Math.sin(LEAN), Math.cos(LEAN))
+      const depth = dot(vec3(0.42, row.board, row.front + 0.071).sub(p), m).toVar()
+      const hit = p.add(from.mul(depth.div(dot(from, m))))
+      const blur = max(depth, 0).mul(0.30).add(0.003)
+      const beside = abs(hit.x.sub(0.42)).sub(0.137)
+      const above = abs(hit.y.sub(row.board + 0.097)).sub(0.097)
+      const cast = smoothstep(blur, blur.negate(), beside).mul(smoothstep(blur, blur.negate(), above)).mul(step(0.0005, depth)).mul(standing)
+      const facing = max(dot(n, from).add(0.10), 0)
+      l.addAssign(vec3(...WARM).mul(pool(p, ripple)).mul(facing).mul(open.node).mul(away.node.mul(0.6).oneMinus()).mul(cast.mul(0.92).oneMinus()).mul(0.62))
+    })
   })
   return l
 })
+/** The same light on the book itself. `seen`: how much of it gets past the other leaves. */
+export const resting: N = Fn(([p, n, seen]: N[]) => {
+  const facing = max(dot(n, from).add(0.06), 0).div(1.06)
+  return vec3(...WARM).mul(pool(p, rippling(p))).mul(facing).mul(seen).mul(open.node).mul(away.node.mul(0.6).oneMinus()).mul(1.35)
+})
+/** Light that has gone through a raised leaf: the eyes are on its other side. */
+export const through: N = Fn(([p, n]: N[]) => vec3(1, 0.80, 0.52).mul(pool(p, float(0))).mul(max(dot(n, from).negate(), 0)).mul(open.node).mul(0.42))
 
 /** The dark line where a book stands on the board, when it has come out of the row. */
 const stood: N = Fn(([p]: N[]) => {

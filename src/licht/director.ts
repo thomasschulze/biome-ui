@@ -43,6 +43,8 @@ export const alive = { at: uniform(new Vector3(-0.3, 0.09, -0.95)), size: unifor
 /** Where a sentence lies: 0 on the table, 1 on the wall beside the lamp. */
 export const speechPlace = uniform(0)
 
+/** While the book comes out and opens, the eyes are close to it; they draw back when it begins to read. */
+const close = { yaw: 6.2, pitch: -10.3, fov: 7, far: 3.56 }
 const places: Record<Focus, { yaw: number; pitch: number; fov: number; far: number }> = {
   rest: { yaw: -7, pitch: -7.5, fov: 40, far: 3.4 },
   day: { yaw: 0, pitch: -19, fov: 34, far: 1.72 },
@@ -234,7 +236,7 @@ export class Director {
 
   private steer(dt: number, calm: number): void {
     const { view, light, gaze, life } = this
-    const at = places[this.focus]
+    const at = this.focus === 'read' && tides.open.want && tides.open.raw < 0.9 ? close : places[this.focus]
     const free = gaze.byHand ? (this.focus === 'rest' ? 3.5 : this.focus === 'books' ? 1.2 : this.focus === 'read' ? 0.4 : 2) : 0
     // Along the way the eyes start at its near end and go with the light to the door.
     const ahead = this.focus === 'way' ? 1 - tides.way.value : 0

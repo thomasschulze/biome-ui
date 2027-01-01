@@ -75,9 +75,20 @@ A and C still play a script: Enter or a click is the gesture, the pointer at the
   and no old picture. 16 volumes keep their rendered light; four books are our own, drawn in the browser in the light that
   falls on a white ball in front of the row. The shadow of the open book is rendered too. `encode_books.py` makes the files for
   the browser. The row stands 5 cm further right than before, to leave room for the words. If the window, the light or the
-  sideboard in `room.py` changes, these pictures have to be made again.
-- **The open book** leans on the row with its lower edge on the board. The sun from the window does not reach this place, as
-  the sill is above it and the pages look away from the window: what lights them is the assistant's light, sun thrown up from the table.
+  sideboard in `room.py` changes, these pictures have to be made again. `shelf_*`, `row_*` and `ball_*` are there for `overcast` and
+  `evening` too; nothing loads them until the weather in the window (branch `thomasschulze/window`) comes in, whose `room.py` rendered them.
+- **The book as a body** (`src/licht/books/pose.ts`): everything is drawn in the plane across the book and pulled up to its
+  height. Boards turn on their joints, the back is round and lies down as the book opens, leaves keep their length, rise steeply out of the
+  fold and bend over, and so the cut slants as on a real open book. Eight leaves fall one after the other: the edge that is picked up leads,
+  then the air holds it back. Every moment follows from how far the book is on its way (`WAY`, 5.2 s, and 3.9 s back), so it can turn round
+  anywhere. In the same plane each corner counts how much sky and how much of the warm light the other leaves leave it.
+- **The way:** it tips out at the head of its spine, is drawn out, turns and leans on the row with its foot on the board, 18 degrees
+  from upright; then the cover opens. Flat on the board it could not be read: from the eyes that is a view of 12 degrees. The
+  gap in the row stays. The eyes go close to the book while it opens and draw back when it begins to read.
+- **Light on it:** the room's own, as measured on the white ball, and the assistant's warm light from beside the lamp, which rests on the line
+  that is read. The pages have no light of their own. The sun from the window does not reach this place, as the sill is above it.
+- **The pages** (`pages.ts`) are set for the book that is open, 4.3 to 5.4 mm type on a page of 13 to 14 cm, which is larger than in most
+  books, so that it can be read from 3.5 m. What is read stands there; at the end of a page a leaf turns.
 - **The words** are light on the wall under the sill. White on a bright wall cannot be read, so the room steps back first.
   Measured in the stills at 1280 x 720: 5.7:1 to 6.6:1 against the wall around the letters. When the eyes are away it is less, on purpose.
 - **The voice** (`voice.ts`) is the browser's `speechSynthesis`: a German voice of this computer first, natural sounding ones
@@ -167,4 +178,8 @@ nothing about a real card. What can be counted:
   angle); Marshall and Palmer (1948, many small drops, few large); Atlas and others (1973, fall speed by size); Rayleigh's
   formula for how fast a drop trembles; Schneider and Vos, *Real-time volumetric cloudscapes of Horizon Zero Dawn* (2015,
   noise for the cloud); Yarin, *Drop impact dynamics* (2006, crown and jet).
+- **The open book, seen in photographs, nothing taken from them:** [Antique book page turning](https://commons.wikimedia.org/wiki/File:Antique_book_page_turning.jpg)
+  (CC0) for a leaf that stands up out of an old block, and the series "Book 06394" to "Book 06490" by Nevit Dilmen in
+  [Turning pages](https://commons.wikimedia.org/wiki/Category:Turning_pages) (CC BY-SA 3.0) for the steep curve into the fold, the stepped
+  cut, leaves that bend as they fall and glow against the light.
 - **Fonts, SIL Open Font License 1.1**, from the `@fontsource` packages: Newsreader (A), Hanken Grotesk (B), Marcellus (C).
