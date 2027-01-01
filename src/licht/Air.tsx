@@ -32,7 +32,7 @@ export const Beam = ({ steps }: { steps: number }) => {
           t.addAssign(dt)
         })
       })
-      return sky.colour.mul(sky.day.add(sky.evening)).mul(sum).mul(sunward(v).pow(4).mul(0.055).add(0.010))
+      return sky.colour.mul(sky.day.add(sky.evening)).mul(sum).mul(sunward(v).pow(4).mul(0.055).add(0.010)).mul(tides.near.node.mul(0.85).oneMinus())
     })()
     return m
   }, [steps])
@@ -65,7 +65,7 @@ export const Dust = ({ count }: { count: number }) => {
     m.vertexNode = cameraProjectionMatrix.mul(view.add(vec4(positionLocal.xy.mul(size), 0, 0)))
     const lit = T.varying(inBeam(at, 0.03, sky.into).mul(sky.day.add(sky.evening)).mul(step(TABLE.y + 0.01, at.y)).mul(sin(now.life.mul(s.x.add(0.5)).add(s.y.mul(30))).mul(0.4).add(0.6)))
     const r = length(uv().sub(0.5)).mul(2)
-    m.colorNode = vec3(1, 0.94, 0.84).mul(lit).mul(smoothstep(1, 0.2, r)).mul(0.9).add(instanceIndex.toFloat().mul(0)).add(modelViewMatrix.element(0).x.mul(0))
+    m.colorNode = vec3(1, 0.94, 0.84).mul(lit).mul(smoothstep(1, 0.2, r)).mul(tides.near.node.mul(0.75).oneMinus()).mul(0.9).add(instanceIndex.toFloat().mul(0)).add(modelViewMatrix.element(0).x.mul(0))
     return { g, m }
   }, [count])
   return <mesh geometry={g} material={m} frustumCulled={false} renderOrder={7} />

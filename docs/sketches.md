@@ -39,6 +39,11 @@ B by hand, in any order:
   Escape the gaze has to leave the panes before it opens them again.
 - After the advice, look from one sentence to the other: at "Um 14:30" the rain is on the way, at "Geh um 14:20" it draws
   aside.
+- **The books** on the sideboard read aloud: rest the gaze on them, and light gathers on the spines. Four of the twenty hold a
+  text; the nearest one comes forward and its title appears above it. Click or Enter opens it, or say "Lies mir etwas vor",
+  "Lies mir eine Geschichte vor" or a title. While it reads, click, Enter, "Pause" or "Stopp" halt it, the same or "weiter"
+  go on, Escape closes the book. Looking to the edge of the picture turns the light down, the voice goes on. Without a mouse:
+  the arrow keys go from book to book.
 - **Click**, or **Enter** without words = the small gesture: ask at rest, warmer at the lamp, yes to the advice.
 - **Escape** = everything flows back.
 - The line at the foot shows the time from picture to picture, the time of the graphics card where the browser tells it, and
@@ -73,8 +78,72 @@ A and C still play a script: Enter or a click is the gesture, the pointer at the
   waves: where neighbouring rays meet, it is bright.
 - **Director** (`director.ts`): film and hand use the same acts. Everything grows and flows back in its own time and can turn
   round at any moment.
-- **Checks:** `node scripts/hand.ts <address> <folder>` uses it as a person would and prints what is there;
+- **Books** (`src/licht/books/`, `src/room/shelf.ts`): see below.
+- **Checks:** `node scripts/books.ts <address> <folder> <marks|plain|none> <hand|speech>` has it read aloud with a stand-in for
+  the voice. `node scripts/hand.ts <address> <folder>` uses it as a person would and prints what is there;
   `node scripts/window.ts <address> <folder> <ask|look|back>` does so with the window.
+  They run on WebGPU and fail on any error in the console, also when a shader is refused. Clips and stills come from WebGL, which
+  forgives more: a good picture there proves nothing for WebGPU.
+
+## The books that read aloud
+
+- **The row:** `scripts/room/books.py` renders sideboard and wall again, at 62 pixels for a degree instead of 19, and the row apart
+  from them. What stands in the row casts its shadow there without being seen, so behind a book that moves there is a dark gap
+  and no old picture. 16 volumes keep their rendered light; four books are our own, drawn in the browser in the light that
+  falls on a white ball in front of the row. The shadow of the open book is rendered too. `encode_books.py` makes the files for
+  the browser. The row stands 5 cm further right than before, to leave room for the words. If the window, the light or the
+  sideboard in `room.py` changes, these pictures have to be made again. There is one for each weather of the window,
+  blended as the pictures of the room are, so that book and row stand in the weather outside. WebGPU lets a shader read 16 pictures and no
+  more, so the six of the sideboard share two files (`SHARED` in `shelf.ts`); with them the room reads 16: one more would leave it empty.
+- **Where it is computed:** only triangles that may reach into the picture of the sideboard carry the sharper picture and the light of
+  the books (`part` of `Room.tsx`, `onShelf` in `shelf.ts`); the rest of the room costs what it did without them.
+- **The book as a body** (`src/licht/books/pose.ts`): everything is drawn in the plane across the book and pulled up to its
+  height. Boards turn on their joints, the back is round and lies down as the book opens, leaves keep their length, rise steeply out of the
+  fold and bend over, and so the cut slants as on a real open book. Eight leaves fall one after the other: the edge that is picked up leads,
+  then the air holds it back. Every moment follows from how far the book is on its way (`WAY`, 5.2 s, and 3.9 s back), so it can turn round
+  anywhere. In the same plane each corner counts how much sky and how much of the warm light the other leaves leave it.
+- **The way:** it tips out at the head of its spine, is drawn out, turns and leans on the row with its foot on the board, 18 degrees
+  from upright; then the cover opens. Flat on the board it could not be read: from the eyes that is a view of 12 degrees. The
+  gap in the row stays. The eyes go close to the book while it opens and draw back when it begins to read.
+- **Light on it:** the room's own, as measured on the white ball, and the assistant's warm light from beside the lamp, which rests on the line
+  that is read. The pages have no light of their own. The sun from the window does not reach this place, as the sill is above it.
+- **The pages** (`pages.ts`) are set for the book that is open, 4.3 to 5.4 mm type on a page of 13 to 14 cm, which is larger than in most
+  books, so that it can be read from 3.5 m. What is read stands there; at the end of a page a leaf turns.
+- **The words** are light on the wall under the sill. White on a bright wall cannot be read, so the room steps back first.
+  Measured in the stills at 1280 x 720: 5.7:1 to 6.6:1 against the wall around the letters. When the eyes are away it is less, on purpose.
+- **The voice** (`voice.ts`) is the browser's `speechSynthesis`: a German voice of this computer first, natural sounding ones
+  before others, then one of a service. The words follow its `boundary` events; if there are none, the time is estimated and
+  corrected after each sentence. Without a German voice the words run silently and the room says so.
+  Where less motion is asked for, the book does not fly but dissolves and is there again, open.
+  The voice was only ever tried with a stand-in, as the server has none.
+
+What this rests on:
+
+- The list of voices may be empty at first ([specification](https://webaudio.github.io/web-speech-api/), `getVoices()`), and
+  `voiceschanged` tells when it has changed ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis/voiceschanged_event)).
+  Here it is asked again before each sentence.
+- `localService` is false for voices of a remote service, which may cost time and bandwidth (same specification).
+- `charIndex` need not lie exactly on the border of a word (same specification), and on Android the `boundary` event does not fire as
+  expected ([MDN compatibility data](https://github.com/mdn/browser-compat-data/blob/main/api/SpeechSynthesisUtterance.json)).
+- On Android `pause()` ends the utterance ([MDN compatibility data](https://github.com/mdn/browser-compat-data/blob/main/api/SpeechSynthesis.json)).
+  So a pause here ends it everywhere, and reading goes on from the start of the line.
+- Chrome stops long utterances after about 15 seconds on some systems ([caniuse, note 2](https://caniuse.com/speech-synthesis), Chrome
+  issue 679437). So no utterance is longer than 120 characters.
+- Chrome speaks only once the page has been used ([source](https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/renderer/modules/speech/speech_synthesis.cc),
+  `IsAllowedToStartByAutoplay`). Click and Enter count as that.
+
+### Texts
+
+Free of rights in Germany, as each author has been dead for more than 70 years. Wording and old spelling as on Wikisource, read on
+1 January 2027; line numbers and notes left out.
+
+| Book | Author, year of death | Edition |
+|---|---|---|
+| [Mondnacht](https://de.wikisource.org/wiki/Mondnacht), [Sehnsucht](https://de.wikisource.org/wiki/Sehnsucht_(Eichendorff_II)) | Joseph von Eichendorff, 1857 | Sämmtliche Werke, vol. 1, 2nd ed., Voigt & Günther, Leipzig 1864 |
+| [Die Sternthaler](https://de.wikisource.org/wiki/Die_Sternthaler_(1857)) | Jacob Grimm, 1863, and Wilhelm Grimm, 1859 | Kinder- und Haus-Märchen, vol. 2, 7th ed., Dieterich, Göttingen 1857, p. 285 |
+| [Der Panther](https://de.wikisource.org/wiki/Der_Panther) | Rainer Maria Rilke, 1926 | Neue Gedichte, Insel-Verlag, Leipzig 1907, p. 37 |
+| [Herbsttag](https://de.wikisource.org/wiki/Herbsttag) | Rainer Maria Rilke, 1926 | Das Buch der Bilder, 2nd ed., Axel Junker, Berlin 1906, p. 48 |
+| [Der Lattenzaun](https://de.wikisource.org/wiki/Der_Lattenzaun), [Der Seufzer](https://de.wikisource.org/wiki/Der_Seufzer) | Christian Morgenstern, 1914 | Alle Galgenlieder, Bruno Cassirer, Berlin 1932, in the reprint of Diogenes, Zürich 1981, p. 54 and 33 |
 
 ## How it is made
 
@@ -110,6 +179,17 @@ nothing about a real card. What can be counted:
   beam and dust and draws fewer pixels.
   The rain of drops costs about what the one of strokes did: in software at 640 × 360, old and new in turn, 1143 and 1129 ms
   for "Hoch", 993 and 929 for "Mittel", 416 and 397 for "Niedrig". Not measured on a graphics card.
+  The books that open as bodies (`act=books`, software, 640 x 360, in turn, busy computer, milliseconds for each picture). Before is the book
+  as a folded card (043ebd0), without the window; the second number leaves the window out too, so that the book is seen alone:
+
+  | | At rest, before | After | Opening, before | After | Reading, before | After |
+  |---|---|---|---|---|---|---|
+  | Hoch | 283 | 301 | 245 | 292 | 238 | 275 |
+  | Mittel | 232 | 240 | 191 | 253 | 193 | |
+  | Niedrig | 110 | | 116 | 159 | 125 | |
+
+  With everything in it, at rest: "Hoch" 505 ms and 503 without any books, "Niedrig" 117 and 104. In these films the clouds of the window are
+  drawn anew all the time, about 160 to 200 ms for "Hoch"; in the hand that is so only while the eyes are at the window.
   The window, in software at 640 × 360, before and after it, in turn, milliseconds for each picture (the computer was also
   used by others, so about a tenth is noise):
 
@@ -124,7 +204,7 @@ nothing about a real card. What can be counted:
 
 ## Sources and licences
 
-- **Own work:** the room, table, lamp, window, door, curtains and prints, guitar and cushions of B, the being, all shaders and motion.
+- **Own work:** the four books that open, the room, table, lamp, window, door, curtains and prints, guitar and cushions of B, the being, all shaders and motion.
 - **[Poly Haven](https://polyhaven.com), CC0** (may be shipped, no attribution needed), seen in the rendered pictures and
   the geometry in `public/room/`:
   - Models: modern_arm_chair_01, mid_century_lounge_chair, throw_pillows_01, modern_wooden_cabinet, potted_plant_01,
@@ -141,4 +221,8 @@ nothing about a real card. What can be counted:
   formula for how fast a drop trembles; Schneider and Vos, *Real-time volumetric cloudscapes of Horizon Zero Dawn* (2015,
   noise for the cloud, and for the sky outside the window); Ulichney, *The void-and-cluster method for dither array
   generation* (1993, grain of the cloud); Yarin, *Drop impact dynamics* (2006, crown and jet).
+- **The open book, seen in photographs, nothing taken from them:** [Antique book page turning](https://commons.wikimedia.org/wiki/File:Antique_book_page_turning.jpg)
+  (CC0) for a leaf that stands up out of an old block, and the series "Book 06394" to "Book 06490" by Nevit Dilmen in
+  [Turning pages](https://commons.wikimedia.org/wiki/Category:Turning_pages) (CC BY-SA 3.0) for the steep curve into the fold, the stepped
+  cut, leaves that bend as they fall and glow against the light.
 - **Fonts, SIL Open Font License 1.1**, from the `@fontsource` packages: Newsreader (A), Hanken Grotesk (B), Marcellus (C).

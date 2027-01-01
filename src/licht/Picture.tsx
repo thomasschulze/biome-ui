@@ -12,6 +12,7 @@ import { hash21, T, type N } from '../tsl.ts'
 import { DEPTH } from './day.ts'
 import { Director, Film, stage } from './director.ts'
 import { over, sharpAt } from './Shower.tsx'
+import { reading } from './books/reading.ts'
 import { LEVELS, pace, sharpness, type Quality } from './quality.ts'
 import { writeSpeech } from './speech.ts'
 import { BASE, weather } from './weather.ts'
@@ -76,6 +77,7 @@ export const Picture = ({ quality }: { quality: Quality }) => {
       let d = stage.director
       if (film.time !== null) {
         filmed.act = film.act
+        reading.mute = true
         d = filmed.at(film.time)
       }
       else d.step(Math.min(delta, 0.05), stage.calm)

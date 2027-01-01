@@ -8,38 +8,17 @@ import { BULB, wayAt } from '../room/places.ts'
 import { now } from '../story/story.ts'
 import { hours } from './hours.ts'
 import { weather } from './weather.ts'
+import { bookTides, lights, reading } from './books/reading.ts'
+import { Tide } from './tide.ts'
 
-export type Focus = 'rest' | 'day' | 'lamp' | 'way' | 'window'
+export type Focus = 'rest' | 'day' | 'lamp' | 'way' | 'window' | 'books' | 'read'
 
 export const ASK = 'Wie wird mein Tag?'
 export const WEATHER = 'Wie wird das Wetter?'
 export const WARMER = 'Mach das etwas wärmer.'
 
-const smooth = (x: number) => x * x * x * (x * (x * 6 - 15) + 10)
-
-/** Something that comes and goes in its own time. */
-class Tide {
-  readonly node = uniform(0)
-  want = 0
-  private at = 0
-  private readonly up: number
-  private readonly down: number
-  constructor(up: number, down = up) {
-    this.up = up
-    this.down = down
-  }
-  step(dt: number): void {
-    this.at = this.at < this.want ? Math.min(this.want, this.at + dt / this.up) : Math.max(this.want, this.at - dt / this.down)
-    this.node.value = smooth(this.at)
-  }
-  get value(): number {
-    return this.node.value as number
-  }
-  /** Unsmoothed, for what has to wait until something has begun or ended. */
-  get raw(): number {
-    return this.at
-  }
-}
+/** These the reading steps itself. */
+const own = new Set<Tide>(Object.values(bookTides))
 
 export const tides = {
   /** The stream is there. */
@@ -60,6 +39,7 @@ export const tides = {
   window: new Tide(1.5, 1.3),
   /** What the person says, on the table or on the wall. */
   speech: new Tide(0.9, 0.7),
+  ...bookTides,
 }
 
 /** Middle of the living light, as a direction from the eyes, and how large it is (radians). */
@@ -67,11 +47,15 @@ export const alive = { at: uniform(new Vector3(-0.3, 0.09, -0.95)), size: unifor
 /** Where a sentence lies: 0 on the table, 1 on the wall beside the lamp. */
 export const speechPlace = uniform(0)
 
+/** While the book comes out and opens, the eyes are close to it; they draw back when it begins to read. */
+const close = { yaw: 6.6, pitch: -10.5, fov: 5.4, far: 3.5 }
 const places: Record<Focus, { yaw: number; pitch: number; fov: number; far: number }> = {
   rest: { yaw: -7, pitch: -7.5, fov: 40, far: 3.4 },
   day: { yaw: 0, pitch: -19, fov: 34, far: 1.72 },
   lamp: { yaw: -31, pitch: -4.5, fov: 34, far: 3.5 },
   way: { yaw: 21, pitch: -13, fov: 36, far: 3.6 },
+  books: { yaw: 5, pitch: -9.3, fov: 17, far: 3.6 },
+  read: { yaw: 1.5, pitch: -9.0, fov: 11.4, far: 3.62 },
   window: { yaw: 1.5, pitch: -6.6, fov: 36, far: 4 },
 }
 
@@ -123,6 +107,7 @@ export class Director {
 
   /** Words lie on the surface while they are still being said. */
   hear(text: string): void {
+    if (reading.hear(text, this)) text = ''
     if (tides.speech.raw < 0.05) speechPlace.value = this.focus === 'lamp' ? 1 : 0
     this.onSentence(text)
     this.sentence = text
@@ -131,12 +116,16 @@ export class Director {
   }
 
   say(text: string): boolean {
+    // The weather comes before the small words of reading, such as "still" or "zu", but not before the name of a book.
+    const outside = /fenster|regen|regnet|draußen|draussen|wetter/i.test(text) && !reading.asked(text)
+    if (!outside && (this.focus === 'books' || this.focus === 'read') && reading.say(text, this)) return true
     if (tides.speech.raw < 0.05) speechPlace.value = this.focus === 'lamp' ? 1 : 0
     this.sentence = text
     this.onSentence(text)
     this.sinceSpeech = 0
     tides.speech.want = 1
-    if (/fenster|regen|regnet|draußen|draussen|wetter/i.test(text)) {
+    if (!outside && reading.say(text, this)) return true
+    if (outside) {
       this.openWindow()
       return true
     }
@@ -159,11 +148,12 @@ export class Director {
     }
     // Not understood: the light trembles.
     this.stir = 1
-    this.onTell('Das habe ich nicht verstanden. Frag nach dem Tag oder dem Wetter, oder sag, dass das Licht wärmer werden soll.')
+    this.onTell('Das habe ich nicht verstanden. Frag nach dem Tag oder dem Wetter, sag, dass das Licht wärmer werden soll, oder lass dir vorlesen.')
     return false
   }
 
   private openDay(): void {
+    reading.close()
     this.focus = 'day'
     this.sinceDay = 0
     this.warned = false
@@ -172,6 +162,7 @@ export class Director {
 
   /** The day passes outside once; the gaze along the window then chooses the hour. */
   openWindow(): void {
+    reading.close()
     this.focus = 'window'
     hours.play()
     this.onTell(hours.tell())
@@ -186,6 +177,7 @@ export class Director {
   /** The small movement of the hand: yes. */
   gesture(): void {
     if (this.focus === 'rest') this.say(ASK)
+    else if (this.focus === 'books' || this.focus === 'read') reading.yes(this)
     else if (this.focus === 'lamp') this.say(WARMER)
     else if (this.focus === 'window') this.openWindow()
     else if (this.focus === 'day' && tides.early.want && tides.early.raw > 0.5) {
@@ -195,14 +187,26 @@ export class Director {
     }
   }
 
+  /** The lamp changes without anybody looking up at it. */
+  warmth(more: boolean): void {
+    tides.warm.want = more ? 1 : 0
+    this.onTell(more ? 'Das Licht der Lampe wird wärmer.' : 'Das Licht der Lampe wird kühler.')
+  }
+
   lookAtLamp(yes: boolean): void {
     if (yes && this.focus !== 'way') this.focus = 'lamp'
-    else if (!yes && this.focus === 'lamp') this.focus = tides.day.want ? 'day' : 'rest'
+    else if (!yes && this.focus === 'lamp') this.away()
+  }
+  /** The eyes leave a thing: back to the day if it is there, else to the room. */
+  away(): void {
+    this.focus = tides.day.want ? 'day' : 'rest'
   }
 
   /** Everything flows back into the room. */
   home(): void {
     this.focus = 'rest'
+    reading.close()
+    reading.dropped = `${this.gaze.x} ${this.gaze.y}`
     hours.shut = true
     this.sinceSpeech = 99
     for (const t of Object.values(tides)) if (t !== tides.warm) t.want = 0
@@ -247,11 +251,14 @@ export class Director {
     way.want = this.focus === 'way' && this.sinceWay > 0.25 ? 1 : 0
     if (this.focus === 'way') this.sinceWay += dt
     if (this.focus === 'way' && this.sinceWay > 11) this.home()
-    tides.window.want = this.focus === 'window' ? 1 : 0
+    // Hour and weather stand on the same piece of wall as the lines of a book: the one waits until the other has gone.
+    reading.free = tides.window.raw === 0
+    reading.step(dt, this)
+    tides.window.want = this.focus === 'window' && bookTides.script.raw === 0 && bookTides.note.raw === 0 ? 1 : 0
     if (this.focus !== 'window') hours.leave()
     // Nobody looks along the window any more: the eyes come back into the room.
     else if (hours.idle > 5) this.leaveWindow()
-    for (const t of Object.values(tides)) t.step(dt)
+    for (const t of Object.values(tides)) if (!own.has(t)) t.step(dt)
     hours.step(dt, calm, tides.window.value)
     const chosen = this.focus === 'window' ? hours.chosen() : null
     if (chosen) this.onTell(chosen)
@@ -266,8 +273,8 @@ export class Director {
 
   private steer(dt: number, calm: number): void {
     const { view, light, gaze, life } = this
-    const at = places[this.focus]
-    const free = gaze.byHand ? (this.focus === 'rest' ? 3.5 : 2) : 0
+    const at = this.focus === 'read' && tides.open.want && tides.open.raw < 0.9 ? close : places[this.focus]
+    const free = gaze.byHand ? (this.focus === 'rest' ? 3.5 : this.focus === 'books' ? 1.2 : this.focus === 'read' ? 0.4 : 2) : 0
     // Along the way the eyes start at its near end and go with the light to the door.
     const ahead = this.focus === 'way' ? 1 - tides.way.value : 0
     view.yaw.goal = at.yaw - ahead * 4 + gaze.x * free
@@ -290,6 +297,10 @@ export class Director {
       // It lies on the table first, then it has become the stream.
       spot.set(0.12, 0.46, -1.52).sub(eye).normalize()
       size = 0.14 * (1 - tides.day.value) + 0.0001
+    } else if (this.focus === 'books' || this.focus === 'read') {
+      // There it goes over into the light on the spines.
+      spot.set(lights.beam.value as number, 0.56, -3.53).sub(eye).normalize()
+      size = 0.05 * (1 - tides.near.value) + 0.0001
     } else if (this.focus === 'lamp') {
       spot.copy(BULB).sub(eye).normalize()
       size = 0.05 * (1 - tides.arc.value) + 0.0001
@@ -337,9 +348,15 @@ const rain: typeof script = [
   [0, (d) => (d.aside = false)],
   [0.1, (d) => d.say(ASK)],
 ]
+/** The books: looked at from 0.6, chosen at 2.9; the book is open at about 9, and the first words come. */
+const books: typeof script = [
+  [0.6, (d) => reading.lookAt(0.56, d)],
+  [1.5, (d) => reading.lookAt(0.46, d)],
+  [2.9, (d) => d.gesture()],
+]
 /** The day passes outside the window, from 1.6 to 11.5. */
 const outside: typeof script = [[0.1, (d) => d.say(WEATHER)]]
-const scripts = { day: script, shower, rain, window: outside }
+const scripts = { day: script, shower, rain, books, window: outside }
 export type Act = keyof typeof scripts
 
 /** Computes the director at a moment of the film. Always the same for the same moment. */
@@ -360,6 +377,7 @@ export class Film {
         tide.step(1000)
       }
       weather.reset()
+      reading.reset()
       hours.reset()
       this.director = this.make()
       this.time = this.next = 0

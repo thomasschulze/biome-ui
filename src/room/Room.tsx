@@ -7,7 +7,8 @@ import { useMemo } from 'react'
 import { BackSide, BufferAttribute, BufferGeometry, FileLoader, MeshBasicNodeMaterial, SphereGeometry } from 'three/webgpu'
 import { T, type N } from '../tsl.ts'
 import type { Look } from '../story/story.ts'
-import { directionTo, useLight } from './light.ts'
+import { directionTo, useLight, type Light } from './light.ts'
+import { EYE } from './places.ts'
 
 const { positionWorld, normalWorld, vec3, float, attribute } = T
 
@@ -25,9 +26,22 @@ interface Props {
   glow?: (at: Place) => N
   shade?: (at: Place) => N
   without?: readonly number[]
+  /** A place that something else draws now. */
+  cleared?: (x: number, y: number, z: number) => boolean
+  /** A part of the room with more to compute than the rest. What its light, shade and glow cost is paid only there. */
+  part?: Part
 }
+/** Never made anew while the room is there: the geometry is cut along it. */
+export interface Part {
+  light: Light
+  shade: (at: Place) => N
+  glow: (at: Place) => N
+  /** True if any of a triangle may lie in it; the corners as seen from the eyes, metres. */
+  reached: (corners: readonly [Corner, Corner, Corner]) => boolean
+}
+export type Corner = readonly [x: number, y: number, z: number]
 
-const parse = (data: ArrayBuffer, without: readonly number[]) => {
+const parse = (data: ArrayBuffer, without: readonly number[], cleared?: Props['cleared'], part?: Part) => {
   const [count = 0, indices = 0] = new Uint32Array(data, 0, 2)
   let at = 8
   const index = new Uint32Array(data, at, indices)
@@ -47,35 +61,60 @@ const parse = (data: ArrayBuffer, without: readonly number[]) => {
     }
     kept = Uint32Array.from(list)
   }
-  geometry.setIndex(new BufferAttribute(kept, 1))
-  return geometry
+  if (cleared) {
+    const inside = (i: number) => cleared((position[i * 3] as number) / 1000, (position[i * 3 + 1] as number) / 1000, (position[i * 3 + 2] as number) / 1000)
+    kept = kept.filter((_, i) => !inside(kept[i - (i % 3)] as number))
+  }
+  if (!part) {
+    geometry.setIndex(new BufferAttribute(kept, 1))
+    return [geometry]
+  }
+  const corner = (i: number): Corner => [(position[i * 3] as number) / 1000 - EYE.x, (position[i * 3 + 1] as number) / 1000 - EYE.y, (position[i * 3 + 2] as number) / 1000 - EYE.z]
+  const [rest, inPart]: [number[], number[]] = [[], []]
+  for (let i = 0; i < kept.length; i += 3) {
+    const [a, b, c] = [kept[i] as number, kept[i + 1] as number, kept[i + 2] as number]
+    ;(part.reached([corner(a), corner(b), corner(c)]) ? inPart : rest).push(a, b, c)
+  }
+  return [rest, inPart].map((list) => {
+    const g = new BufferGeometry()
+    for (const [name, attribute] of Object.entries(geometry.attributes)) g.setAttribute(name, attribute)
+    return g.setIndex(new BufferAttribute(Uint32Array.from(list), 1))
+  })
 }
 
 const nothing: readonly number[] = []
 
-export const Room = ({ look, glow, shade, without = nothing }: Props) => {
+export const Room = ({ look, glow, shade, without = nothing, cleared, part }: Props) => {
   const light = useLight(look)
   const data = useLoader(FileLoader, `${import.meta.env.BASE_URL}room/${look === 'b' ? 'room_b' : 'room'}.bin`, (l) => (l as FileLoader).setResponseType('arraybuffer')) as unknown as ArrayBuffer
-  const geometry = useMemo(() => parse(data, without), [data, without])
-  const { room, outside, sky } = useMemo(() => {
-    const room = new MeshBasicNodeMaterial({ side: 2 })
+  const geometries = useMemo(() => parse(data, without, cleared, part), [data, without, cleared, part])
+  const { rooms, outside, sky } = useMemo(() => {
     const p = positionWorld
     const dir = directionTo(p)
     const at: Place = { p, n: normalWorld, kind: attribute('kind', 'float') }
-    let c = light.seen(dir)
-    if (shade) c = c.mul(shade(at))
-    if (glow) c = c.add(light.albedo(dir).max(0.02).mul(glow(at)))
-    room.colorNode = vec3(c)
-    room.fog = false
+    const made = (light: Light, shade: Props['shade'], glow: Props['glow']) => {
+      const room = new MeshBasicNodeMaterial({ side: 2 })
+      let c = light.seen(dir)
+      if (shade) c = c.mul(shade(at))
+      if (glow) c = c.add(light.albedo(dir).max(0.02).mul(glow(at)))
+      room.colorNode = vec3(c)
+      room.fog = false
+      return room
+    }
+    const rooms = [made(light, shade, glow)]
+    if (part) rooms.push(made(part.light, part.shade, part.glow))
     // What is seen through the window and between leaves lies far away.
     const outside = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false })
     outside.colorNode = vec3(light.seen(directionTo(p))).mul(float(1))
-    return { room, outside, sky: new SphereGeometry(40, 48, 32) }
-  }, [light, glow, shade])
+    return { rooms, outside, sky: new SphereGeometry(40, 48, 32) }
+  }, [light, glow, shade, part])
   return (
     <>
-      <mesh geometry={sky} material={outside} renderOrder={-2} frustumCulled={false} />
-      <mesh geometry={geometry} material={room} renderOrder={-1} frustumCulled={false} />
+      {geometries.map((geometry, i) => (
+        <mesh key={i} geometry={geometry} material={rooms[i]} renderOrder={-1} frustumCulled={false} />
+      ))}
+      {/* Behind everything, so it comes last: then only the gaps cost something. */}
+      <mesh geometry={sky} material={outside} renderOrder={-0.5} frustumCulled={false} />
     </>
   )
 }

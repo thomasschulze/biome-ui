@@ -31,6 +31,22 @@ export interface Light {
 const eye = vec3(EYE.x, EYE.y, EYE.z)
 export const directionTo = (p: N): N => normalize(p.sub(eye))
 
+/**
+ * The weather in the window of B: the sunny day gives way to a grey sky, and the low sun of the evening comes on top. The
+ * last two are only looked up when they are needed.
+ */
+export const weathered = (sunny: N, grey: () => N, low: () => N): N =>
+  Fn(() => {
+    const c = vec3(sunny).toVar()
+    If(sky.day.lessThan(0.999), () => {
+      c.assign(c.mul(sky.day).add(grey().mul(sky.grey).mul(sky.day.oneMinus())))
+      If(sky.evening.greaterThan(0.001), () => {
+        c.addAssign(low().mul(sky.colour).mul(sky.evening).mul(1.25))
+      })
+    })
+    return c.mul(mix(float(1), float(0.56), sky.used))
+  })()
+
 export const useLight = (look: Look): Light => {
   const base = import.meta.env.BASE_URL
   const maps = useLoader(TextureLoader, ['day', 'lamp', 'albedo', ...(look === 'b' ? ['overcast', 'evening'] : [])].map((n) => `${base}room/${look}_${n}.webp`)) as Texture[]
@@ -61,19 +77,7 @@ const lightOf = (look: Look, maps: Texture[]): Light => {
   const lampColour = mix(uniform(cool), uniform(warm), now.warm).mul(mix(float(g.lamp), float(g.lamp * g.more), now.warm))
   const dayGain = uniform(new Color(g.sky)).mul(mix(float(g.day), float(g.day * g.dim), now.warm))
   const sunny = read(day, peaks[look].day)
-  // The weather in the window of B: the sunny day gives way to a grey sky, and the low sun of the evening comes on top.
-  const weathered = (grey: Texture, low: Texture): N =>
-    Fn(([d, b]: N[]) => {
-      const c = sunny(d, b).toVar()
-      If(sky.day.lessThan(0.999), () => {
-        c.assign(c.mul(sky.day).add(read(grey, peaks.b.overcast)(d, b).mul(sky.grey).mul(sky.day.oneMinus())))
-        If(sky.evening.greaterThan(0.001), () => {
-          c.addAssign(read(low, peaks.b.evening)(d, b).mul(sky.colour).mul(sky.evening).mul(1.25))
-        })
-      })
-      return c.mul(mix(float(1), float(0.56), sky.used))
-    })
-  const changing = overcast && evening ? weathered(overcast, evening) : null
+  const changing = overcast && evening ? (Fn(([d, b]: N[]) => weathered(sunny(d, b), () => read(overcast, peaks.b.overcast)(d, b), () => read(evening, peaks.b.evening)(d, b))) as (d: N, b: N) => N) : null
   const rawDay = (d: N, b: N = float(0)): N => (changing ? changing(d, b) : sunny(d, b))
   const rawLamp = read(lamp, peaks[look].lamp)
   const light: Light = {
