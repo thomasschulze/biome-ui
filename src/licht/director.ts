@@ -297,7 +297,12 @@ const shower: typeof script = [
   [5.2, (d) => (d.aside = true)],
   [7.4, (d) => (d.aside = false)],
 ]
-const scripts = { day: script, shower }
+/** Steady rain, from 5 on. */
+const rain: typeof script = [
+  [0, (d) => (d.aside = false)],
+  [0.1, (d) => d.say(ASK)],
+]
+const scripts = { day: script, shower, rain }
 export type Act = keyof typeof scripts
 
 /** Computes the director at a moment of the film. Always the same for the same moment. */

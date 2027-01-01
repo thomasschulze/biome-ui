@@ -17,7 +17,7 @@ interface Still {
 export const film: {
   time: number | null
   /** Sketch B: what is played, and a fixed view instead of the director's, for a close look. */
-  act: 'day' | 'shower'
+  act: 'day' | 'shower' | 'rain'
   view: Record<'yaw' | 'pitch' | 'fov' | 'far', Still> | null
 } = { time: null, act: 'day', view: null }
 

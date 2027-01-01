@@ -69,8 +69,8 @@ A and C still play a script: Enter or a click is the gesture, the pointer at the
 - **Being:** `scripts/room/wesen.py` sculpts its body from distance fields. Limbs and fan are rebuilt every frame.
 - **Story:** `src/story/story.ts`. Everything on screen is a function of its time.
 - **Clips:** `npm run film -- <address> <a|b|c> <folder> 0-20@24` (A and C: `0-13@24`), computed frame by frame, without a graphics card.
-- The rain close up: a last argument such as `'act=shower&view=8,-13,16,1.9'` after width, height and part plays the rain
-  alone and holds the view (yaw, pitch, field of view, sharp at).
+- The rain close up: a last argument such as `'act=rain&view=8,-13,16,1.9'` after width, height and part plays steady
+  rain and holds the view (yaw, pitch, field of view, sharp at); `act=shower` lets it come, part and return.
 - `scripts/live.ts` plays A or C with pointer and Enter on the real clock and prints errors.
 
 To make the room again, with Python 3.13 and `bpy`, `numpy`, `pillow`, `scikit-image` and `OpenEXR`: download the assets
@@ -88,6 +88,8 @@ nothing about a real card. What can be counted:
 - B: the water is the dearest part, up to 26 steps of a ray for each pixel in its box, then the depth of field and the beam
   of sun (14 steps for each pixel). "Mittel" leaves out the depth of field and shortens both rays, "Niedrig" also leaves out
   beam and dust and draws fewer pixels.
+  The rain of drops costs about what the one of strokes did: in software at 640 × 360, old and new in turn, 1143 and 1129 ms
+  for "Hoch", 993 and 929 for "Mittel", 416 and 397 for "Niedrig". Not measured on a graphics card.
 - C: the dearest. The height of the table is computed up to ten times for each of its pixels, for slope and shadow, and
   once for each of its 100,000 corners. A height map drawn once per frame would take most of that away.
 
