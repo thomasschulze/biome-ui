@@ -1,11 +1,12 @@
 """
 Builds the room of the sketches and renders its light, offline, with Blender's bpy (Cycles on the CPU).
 
-  python room.py <folder with assets> <out> <look: a|b|c> <layer: day|lamp|albedo|geometry> [samples] [width]
+  python room.py <folder with assets> <out> <look: a|b|c> <layer: day|overcast|evening|lamp|albedo|geometry> [samples] [width]
 
 A person sits still, so the room is rendered once from the eyes as a part of a panorama and projected back
 onto its real geometry in the browser. `day` is everything but the lamp, `lamp` the lamp alone in white: light
-adds up, so the browser can change colour and strength of the lamp and stays physically right.
+adds up, so the browser can change colour and strength of the lamp and stays physically right. For the weather in the
+window of B, `overcast` is the day under a grey sky and `evening` the low sun alone, in white.
 """
 import math
 import os
@@ -281,9 +282,11 @@ for z0, z1 in ((0.2, 0.9), (1.05, 1.9)):
 leaf.append(box('door', (0.72, -0.07, 1.0), (0.78, 0.07, 1.02), material('brass', None, (0.6, 0.42, 0.2), rough=0.3)))
 for o in leaf:
     o.matrix_world = Matrix.Translation((DOOR[1], N + D - 0.03, 0)) @ Matrix.Rotation(math.radians(98), 4, 'Z')
-box('hall', (DOOR[0] - 0.7, N + 2.4, 0), (E, N + 2.5, H), wall, 0)
-box('hall', (DOOR[0] - 0.75, N + D, 0), (DOOR[0] - 0.7, N + 2.5, H), wall, 0)
-box('hall', (DOOR[0] - 0.75, N, H), (E + 0.2, N + 2.5, H + 0.1), ceiling, 0)
+# The hall reaches behind the window, where nobody sees it. For light from there it has to be as narrow as it looks.
+HALL = DOOR[0] - (0.10 if LAYER in ('overcast', 'evening') else 0.75)
+box('hall', (HALL + 0.05, N + 2.4, 0), (E, N + 2.5, H), wall, 0)
+box('hall', (HALL, N + D, 0), (HALL + 0.05, N + 2.5, H), wall, 0)
+box('hall', (HALL, N, H), (E + 0.2, N + 2.5, H + 0.1), ceiling, 0)
 
 # Curtains: thin cloth that lets light through.
 cloth = bpy.data.materials.new('curtain')
@@ -392,6 +395,16 @@ if LAYER == 'day':
     t.inputs[1].default_value = tint
     k.new(c.outputs['Generated'], m.inputs[0]); k.new(m.outputs[0], e.inputs[0]); k.new(e.outputs[0], t.inputs[0]); k.new(t.outputs[0], bg.inputs[0])
     bg.inputs[1].default_value = power
+if LAYER == 'overcast':
+    # Grey above, brightest overhead, and the dark green of the meadow below.
+    c, sep, ramp = n.new('ShaderNodeTexCoord'), n.new('ShaderNodeSeparateXYZ'), n.new('ShaderNodeValToRGB')
+    ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[0].color = 0.49, (0.07, 0.085, 0.05, 1)
+    ramp.color_ramp.elements[1].position, ramp.color_ramp.elements[1].color = 0.51, (0.62, 0.70, 0.80, 1)
+    ramp.color_ramp.elements.new(1.0).color = (1.0, 1.08, 1.18, 1)
+    half = n.new('ShaderNodeMapRange')
+    half.inputs['From Min'].default_value = -1
+    k.new(c.outputs['Generated'], sep.inputs[0]); k.new(sep.outputs[2], half.inputs[0]); k.new(half.outputs[0], ramp.inputs[0]); k.new(ramp.outputs[0], bg.inputs[0])
+    bg.inputs[1].default_value = 2.0
 
 
 def light(kind, at, aim, energy, colour, **more):
@@ -406,13 +419,18 @@ def light(kind, at, aim, energy, colour, **more):
     return o
 
 
-if LAYER == 'day':
+# Where the low sun stands: degrees to the right and up. The same numbers stand in src/licht/hours.ts.
+EVENING = (9, 11)
+if LAYER == 'evening':
+    a, b = (math.radians(q) for q in EVENING)
+    light('SUN', (math.sin(a) * math.cos(b), math.cos(a) * math.cos(b), math.sin(b)), (0, 0, 0), 7, (1, 1, 1), angle=0.012)
+if LAYER in ('day', 'overcast'):
     portal = light('AREA', ((WIN[0] + WIN[1]) / 2, N + 0.24, 1.5), ((WIN[0] + WIN[1]) / 2, 0, 1.5), 1, (1, 1, 1), shape='RECTANGLE', size=1.54, size_y=1.36)
     portal.data.cycles.is_portal = True
     hall = {'a': (9, (1.0, 0.50, 0.18)), 'b': (26, (1, 0.97, 0.92)), 'c': (16, (1.0, 0.72, 0.42))}[LOOK]
     light('AREA', (1.5, N + 1.6, 2.5), (1.6, N + 1.2, 0), *hall, size=0.7)
     sun = {'b': (7.0, (1, 0.93, 0.82), (0.15, 3.9, 1.95), (0.06, 1.5, 0.46)), 'c': (5.0, (1, 0.62, 0.32), (0.75, 3.9, 1.75), (-1.2, 1.2, 0.2))}.get(LOOK)
-    if sun:
+    if sun and LAYER == 'day':
         light('SUN', sun[2], sun[3], sun[0], sun[1], angle=0.012)
     # The part of the home behind the person: a weak, wide light, as from another window.
     fill = {'a': (1.2, (0.4, 0.75, 0.9)), 'b': (38, (0.95, 0.98, 1)), 'c': (9, (1, 0.86, 0.72))}[LOOK]

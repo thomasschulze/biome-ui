@@ -56,7 +56,7 @@ window.story = () => now.time.value as number
 if (filmed) {
   film.time = 0
   const act = query.get('act')
-  if (act === 'shower' || act === 'rain') film.act = act
+  if (act === 'shower' || act === 'rain' || act === 'window') film.act = act
   const [yaw, pitch, fov, far] = (query.get('view') ?? '').split(',').map((value) => ({ value: Number(value) }))
   if (yaw && pitch && fov && far) film.view = { yaw, pitch, fov, far }
   window.shoot = (t, type = 'image/jpeg') => {
