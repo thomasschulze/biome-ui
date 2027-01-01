@@ -17,6 +17,10 @@ import bmesh
 import numpy as np
 from mathutils import Matrix, Vector
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import guitar
+
 ASSETS, OUT, LOOK, LAYER = sys.argv[1:5]
 SAMPLES = int(sys.argv[5]) if len(sys.argv) > 5 else 64
 WIDTH = int(sys.argv[6]) if len(sys.argv) > 6 else 2320
@@ -88,6 +92,80 @@ def material(name, tex=None, tint=(1, 1, 1), scale=1.0, rough=0.6, bump=0.15, ro
     k.new(d.outputs['Color'], b.inputs['Height'])
     k.new(b.outputs['Normal'], p.inputs['Normal'])
     return m
+
+
+def fabric(name, tex, colour, size):
+    """Woven cloth: the threads come from the picture, which covers `size` metres, the colour is ours."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    n, k = m.node_tree.nodes, m.node_tree.links
+    p = n['Principled BSDF']
+    p.inputs['Roughness'].default_value = 0.95
+    p.inputs['Sheen Weight'].default_value = 0.25
+    uv, mp, grey, mul = n.new('ShaderNodeUVMap'), n.new('ShaderNodeMapping'), n.new('ShaderNodeRGBToBW'), n.new('ShaderNodeVectorMath')
+    mp.inputs['Scale'].default_value = (1 / size,) * 3
+    k.new(uv.outputs[0], mp.inputs[0])
+    d, h = n.new('ShaderNodeTexImage'), n.new('ShaderNodeTexImage')
+    for i, kind in ((d, 'diff'), (h, 'nor')):
+        i.image = bpy.data.images.load(f'{ASSETS}/tex/{tex}_{kind}.jpg', check_existing=True)
+        k.new(mp.outputs[0], i.inputs[0])
+    h.image.colorspace_settings.name = 'Non-Color'
+    k.new(d.outputs[0], grey.inputs[0])
+    px = np.empty(len(d.image.pixels), 'f4')
+    d.image.pixels.foreach_get(px)
+    px = px.reshape(-1, 4)[::97, :3]
+    mean = float((np.where(px < 0.04045, px / 12.92, ((px + 0.055) / 1.055) ** 2.4) @ (0.2126, 0.7152, 0.0722)).mean())
+    mul.operation = 'MULTIPLY'
+    mul.inputs[1].default_value = [c / mean for c in colour]
+    k.new(grey.outputs[0], mul.inputs[0])
+    k.new(mul.outputs[0], p.inputs['Base Color'])
+    b = n.new('ShaderNodeNormalMap')
+    k.new(h.outputs[0], b.inputs['Color'])
+    k.new(b.outputs[0], p.inputs['Normal'])
+    return m
+
+
+def cushions(at, turn):
+    """The cushions as cushions.py left them in the chair, with a piped seam."""
+    place = Matrix.Translation(at) @ Matrix.Rotation(math.radians(turn), 4, 'Z')
+    data = np.load(f'{HERE}/cushions.npz')
+    for name, mat in (('linen', fabric('linen', 'rough_linen', (0.62, 0.53, 0.40), 0.27)), ('wool', fabric('wool', 'poly_wool_herringbone', (0.27, 0.31, 0.22), 0.27))):
+        p, uv = data[f'{name}_points'], data[f'{name}_uv']
+        me = bpy.data.meshes.new(name)
+        me.from_pydata(p.tolist(), [], data[f'{name}_faces'].tolist())
+        layer = me.uv_layers.new()
+        layer.data.foreach_set('uv', uv[[l.vertex_index for l in me.loops]].reshape(-1))
+        me.materials.append(mat)
+        me.shade_smooth()
+        o = bpy.data.objects.new(name, me)
+        o.matrix_world = place
+        scene.collection.objects.link(o)
+        if LAYER != 'geometry':
+            d = o.modifiers.new('fine', 'SUBSURF')
+            d.levels = d.render_levels = 2
+        # The seam: the edge of the square that the front is made of.
+        c = round(float(uv.max() / (uv[1, 0] - uv[0, 0]))) + 1
+        line = [i for i in range(c)] + [c * i + c - 1 for i in range(1, c)] + [c * c - 1 - i for i in range(1, c)] + [c * (c - 1 - i) for i in range(1, c - 1)]
+        q = p[line]
+        q = (np.roll(q, 1, 0) + 2 * q + np.roll(q, -1, 0)) / 4
+        along = np.roll(q, -1, 0) - np.roll(q, 1, 0)
+        v, f, steps = [], [], 8
+        for a, t in zip(q, along):
+            m = Vector(t).to_track_quat('Z', 'Y').to_matrix()
+            v += [Vector(a) + m @ Vector((math.cos(w) * 0.0032, math.sin(w) * 0.0032, 0)) for w in np.linspace(0, math.tau, steps, endpoint=False)]
+        # Neighbouring rings are joined at the points that lie nearest, as their start may turn.
+        for i in range(len(q)):
+            j = (i + 1) % len(q)
+            s = min(range(steps), key=lambda s: sum((v[i * steps + e] - v[j * steps + (e + s) % steps]).length for e in range(steps)))
+            f += [(i * steps + e, i * steps + (e + 1) % steps, j * steps + (e + 1 + s) % steps, j * steps + (e + s) % steps) for e in range(steps)]
+        me = bpy.data.meshes.new('piping')
+        me.from_pydata(v, [], f)
+        me.uv_layers.new()
+        me.materials.append(mat)
+        me.shade_smooth()
+        o = bpy.data.objects.new('piping', me)
+        o.matrix_world = place
+        scene.collection.objects.link(o)
 
 
 def box(name, lo, hi, mat, bevel=0.004):
@@ -244,8 +322,12 @@ box('rug', (-1.15, 0.75, 0), (0.98, 2.5, 0.014), rug, 0.006)
 lathe('side_table', [(0, 0.5), (0.22, 0.5), (0.225, 0.51), (0.22, 0.52), (0, 0.52)], (LAMP.x, LAMP.y, 0), wood)
 lathe('side_table', [(0.13, 0), (0.12, 0.02), (0.022, 0.035), (0.02, 0.5)], (LAMP.x, LAMP.y, 0), paint)
 
-model('modern_arm_chair_01' if LOOK == 'b' else 'mid_century_lounge_chair', (-1.32, 3.05, 0), 28, 1.0, tint=None if LOOK == 'b' else (0.8, 0.7, 0.6))
-model('throw_pillows_01', (-1.30, 3.02, 0.397 if LOOK == 'b' else 0.46), 28, 0.55)
+if LOOK == 'b':
+    model('modern_arm_chair_01', (-1.32, 3.05, 0), 28, 0.85)  # The model is made 1.02 m high; so the seat is at 0.47.
+    cushions((-1.32, 3.05, 0), 28)
+else:
+    model('mid_century_lounge_chair', (-1.32, 3.05, 0), 28, 1.0, tint=(0.8, 0.7, 0.6))
+    model('throw_pillows_01', (-1.30, 3.02, 0.46), 28, 0.55)
 model('modern_wooden_cabinet', (0.15, 3.62, 0), 0, 0.62)
 if LOOK == 'b':
     # Its body is as white as the wall: what stands on it seemed to float. In wood, with a top board, it is a sideboard.
@@ -259,7 +341,8 @@ if LOOK == 'b':
         box('bracket', (x - 0.008, N - 0.10, 2.345), (x + 0.008, N, 2.36), paint, 0)
 model('potted_plant_01', (-2.1, 3.45, 0), 20, 1.05)
 model('potted_plant_04', (0.72, 3.88, 0.82 + T), 0, 1.0)
-model('ceramic_vase_03', (-0.40, 3.90, 0.82 + T), 0, 0.7)
+if LOOK != 'b':
+    model('ceramic_vase_03', (-0.40, 3.90, 0.82), 0, 0.7)
 BACK = 0.019 if LOOK == 'b' else 0  # In B the picture touches the wall.
 model('hanging_picture_frame_01', (-1.86, 3.87 + BACK, 1.18), 0, 1.0)
 if LOOK != 'b':  # In B this piece of wall is kept free for the light that lives on it.
@@ -274,8 +357,11 @@ for x, z, w, h in ((-1.86, 1.60, 0.50, 0.74), (-1.22, 1.56, 0.50, 0.29))[:1 if L
 model('book_encyclopedia_set_01', (0.35, 3.6, 0.445 if LOOK == 'b' else 0.42), 0, 0.9)
 model('jug_01', (-0.62, 1.84, 0.46), 40, 0.75)
 model('wooden_bowl_01', (0.60, 1.80, 0.46), 0, 0.7)
-model('wicker_basket_01', (2.08, 2.85, 0), 10, 0.9)
-model('Ukulele_01', *(((2.25, 3.3, 0.009), -70, 1.0) if LOOK == 'b' else ((2.2, 3.3, 0), -70, 1.0)), lean=11 if LOOK == 'b' else 0)
+if LOOK == 'b':
+    guitar.lean_on(guitar.build(ASSETS), E - 0.001, 3.27, 25, 15)
+else:
+    model('wicker_basket_01', (2.08, 2.85, 0), 10, 0.9)
+    model('Ukulele_01', (2.2, 3.3, 0), -70, 1.0)
 model('wooden_stool_01', (2.1, 2.3, 0), 15, 0.9)
 
 # --- the lamp ------------------------------------------------------------------------------------------------------
@@ -339,9 +425,11 @@ os.makedirs(OUT, exist_ok=True)
 if LAYER == 'geometry':
     # Position (mm), normal and one byte per vertex that says which thing it belongs to. Axes as in three.js.
     KIND = {'tabletop': 1, 'leg': 1, 'floor': 2, 'rug': 3, 'shade': 4, 'lamp_foot': 5, 'wall_n': 6, 'wall_w': 6, 'wall_e': 6, 'door': 7, 'curtain': 8}
+    # Thinner than the millimetres the browser counts in: these it sees painted on what lies behind them.
+    FINE = {'string', 'fret', 'dot'}
     P, NR, K, I, base = [], [], [], [], 0
     dep = bpy.context.evaluated_depsgraph_get()
-    for o in [o for o in scene.objects if o.type == 'MESH']:
+    for o in [o for o in scene.objects if o.type == 'MESH' and o.name.split('.')[0] not in FINE]:
         tris = sum(len(p.vertices) - 2 for p in o.data.polygons)
         if tris > 9000:
             d = o.modifiers.new('less', 'DECIMATE')
