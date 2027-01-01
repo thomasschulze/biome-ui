@@ -7,7 +7,7 @@ import { directionTo, type Light } from '../room/light.ts'
 import { TABLE } from '../room/places.ts'
 import { now } from '../story/story.ts'
 import { T, type N } from '../tsl.ts'
-import { DEPTH, HALF, HEIGHT, inBeam, RAIN, xOf } from './day.ts'
+import { ASIDE, DEPTH, HALF, HEIGHT, inBeam, RAIN, xOf } from './day.ts'
 import { tides } from './director.ts'
 import { sharpness } from './quality.ts'
 import { cast, distance, DROPS, drops, storm, sunward } from './water.ts'
@@ -117,7 +117,8 @@ const fract = (x: number) => x - Math.floor(x)
 /** Drops that part from the stream and join it again further on, and those the rain throws up. */
 const move = (life: number): void => {
   const open = tides.day.value
-  const rain = tides.rain.value
+  const rain = tides.rain.value * (1 - 0.45 * tides.dry.value)
+  const fallsAt = RAIN + ASIDE * tides.dry.value
   const surface = (x: number) => HEIGHT + 0.014 * Math.sin(x * 4 + life * 0.7)
   drops.forEach((d: Vector4, i) => {
     if (i < 4) {
@@ -136,7 +137,7 @@ const move = (life: number): void => {
       const turn = life / long + i * 0.37
       const k = fract(turn)
       const r = fract(Math.sin(Math.floor(turn) * 12.9 + i * 78.2) * 43758.5)
-      const x = RAIN + (r - 0.5) * 0.12 + (r - 0.5) * 0.06 * k
+      const x = fallsAt + (r - 0.5) * 0.12 + (r - 0.5) * 0.06 * k
       const high = 4 * k * (1 - k)
       d.set(x, surface(x) + 0.036 + 0.060 * high * (0.5 + r), DEPTH + 0.05 * (fract(r * 7.3) - 0.3) * (0.4 + k), rain > 0.05 ? 0.0055 * rain * Math.min(1, high * 2.5) - 0.006 * (1 - Math.min(1, high * 2.5)) : -1)
     }
@@ -153,9 +154,9 @@ const move = (life: number): void => {
 
 /** The person: first into the rain, then ahead of it. */
 const leaving = (d: Vector4, surface: (x: number) => number): void => {
-  const { late, early } = tides
-  const x = early.value > 0.001 ? xOf(14.2) - 0.43 * early.value : xOf(13.2) + 0.12 * late.value
-  const there = Math.max(late.value, early.value)
+  const { late, dry } = tides
+  const x = dry.value > 0.001 ? xOf(14.2) - 0.43 * dry.value : xOf(13.2) + 0.12 * late.value
+  const there = Math.max(late.value, dry.value)
   d.set(x, surface(x) + 0.03 + 0.055 * there, DEPTH + 0.02 * there, there > 0.001 ? 0.015 * there - 0.008 * (1 - there) : -1)
 }
 

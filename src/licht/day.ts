@@ -13,10 +13,12 @@ export const xOf = (hour: number): number => (hour - 12) * 0.11 - 0.1
 
 export const EVENTS = [
   { hour: 9.5, text: '9:30\nZahnarzt', r: 0.044 },
-  { hour: 12, text: '12 Uhr\nEssen mit Anna', r: 0.050 },
+  { hour: 12, text: 'Mittag\nmit Anna', r: 0.050 },
   { hour: 15.2, text: '15 Uhr\nBesprechung', r: 0.060 },
 ] as const
 export const RAIN = xOf(15.2)
+/** How far the rain draws aside for somebody who leaves earlier. */
+export const ASIDE = 0.2
 /** The day grows from where the living light meets the table. */
 export const SEED = 0.12
 

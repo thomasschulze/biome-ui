@@ -6,6 +6,8 @@ They are built for a **scenario, not for proven fact**: an assistant as the laye
 the moment, light glasses in daily life around 2036, surroundings that change themselves around 2056. Nobody can prove
 that it comes this way.
 
+**Chosen: B Licht.** It has since been rebuilt, see below. A and C stay as they were.
+
 One room, one camera and one story for all three. The person sits still and looks:
 
 1. **Rest:** the room, and a small living presence.
@@ -16,19 +18,41 @@ One room, one camera and one story for all three. The person sits still and look
 
 | | A Wesen | B Licht | C Materie |
 |---|---|---|---|
-| Presence | A being of shell, flesh and hoses on the table | A drop of water in the air | A knot in the table top that breathes |
-| The day | A fan of skin with colour cells, as an octopus has | A stream of water, words as its shadows | The table swells into a landscape with cut year rings |
-| The lamp | A limb reaches for it, its bud is the control | A bow of split light, a drop runs on it | The shade folds itself, the plaster breathes |
+| Presence | A being of shell, flesh and hoses on the table | Living light on the wall, as sun thrown back by water | A knot in the table top that breathes |
+| The day | A fan of skin with colour cells, as an octopus has | A stream of clear water in the sun, words as shadows | The table swells into a landscape with cut year rings |
+| The lamp | A limb reaches for it, its bud is the control | The light of the lamp opens to an arc and closes again | The shade folds itself, the plaster breathes |
 | The way | Glowing spores | Sun through moving water | The floor lifts as by a root, light in its seams |
 
 ## Start
 
-`npm ci`, then `npm run dev`:
+`npm ci`, then `npm run dev` and open <http://localhost:5173/>. That is B; `?sketch=a` and `?sketch=c` show the others.
+Frame times count only in the built version: `npm run build`, then `npm run preview` and <http://localhost:4173/>.
 
-- A: <http://localhost:5173/?sketch=a>, B: `?sketch=b`, C: `?sketch=c`; the keys 1, 2 and 3 change between them.
-- **Enter or a click** is the small gesture: it asks for the day at the start and confirms the warning later. The
-  **pointer** is the gaze: on the lamp at the left, or at the left edge, it starts step 3. Speech is scripted.
-- `&renderer=webgl` forces WebGL2.
+B by hand, in any order:
+
+- **Pointer** = gaze. Rest it on the lamp to get there, move it away to leave.
+- **Typing** = speech: the words lie in the room while they are typed, Enter ends the sentence. It understands questions about
+  the day ("Wie wird mein Tag?") and "wärmer" or "kühler". There is no AI behind it, it looks for these words.
+- After the advice, look from one sentence to the other: at "Um 14:30" the rain is on the way, at "Geh um 14:20" it draws
+  aside.
+- **Click**, or **Enter** without words = the small gesture: ask at rest, warmer at the lamp, yes to the advice.
+- **Escape** = everything flows back.
+- The line at the foot shows the time from picture to picture, the time of the graphics card where the browser tells it, and
+  the quality. "Automatisch" starts at the top and goes a level down after three slow seconds. `&quality=high|medium|low` sets
+  it, `&renderer=webgl` forces WebGL2.
+
+A and C still play a script: Enter or a click is the gesture, the pointer at the left edge the gaze on the lamp.
+
+## B Licht, as rebuilt
+
+- **Water** (`src/licht/water.ts`, `Stream.tsx`): a distance field that a ray finds in the shader. The light is bent on the way
+  in and out and meets the real table, wall or floor behind. Its refraction is 1.24 instead of 1.33, so more of the room
+  stays recognisable.
+- **Light on the table:** follows the same curve and thickness as the water. The bright net comes from the slope of small
+  waves: where neighbouring rays meet, it is bright.
+- **Director** (`director.ts`): film and hand use the same acts. Everything grows and flows back in its own time and can turn
+  round at any moment.
+- **Checks:** `node scripts/hand.ts <address> <folder>` uses it as a person would and prints what is there.
 
 ## How it is made
 
@@ -37,7 +61,7 @@ One room, one camera and one story for all three. The person sits still and look
   The price: the person can turn the head but not walk; in a product the room would be the real one.
 - **Being:** `scripts/room/wesen.py` sculpts its body from distance fields. Limbs and fan are rebuilt every frame.
 - **Story:** `src/story/story.ts`. Everything on screen is a function of its time.
-- **Clips:** `npm run film -- <address> <a|b|c> <folder> 0-13@24`, computed frame by frame, without a graphics card.
+- **Clips:** `npm run film -- <address> <a|b|c> <folder> 0-20@24` (A and C: `0-13@24`), computed frame by frame, without a graphics card.
 - `scripts/live.ts` plays a sketch with pointer and Enter on the real clock and prints errors.
 
 To make the room again, with Python 3.13 and `bpy`, `numpy`, `pillow`, `scikit-image` and `OpenEXR`: download the assets
@@ -51,7 +75,9 @@ nothing about a real card. What can be counted:
 
 - Shared: about 210,000 triangles with two or three texture reads for each pixel, one bloom pass. Cheap.
 - A: 270,000 triangles for the body, and limbs and fan rebuilt on the processor every frame (about 9,000 points).
-- B: the lightest geometry; the water, cloud and moving light cost a little in the shader where they are seen.
+- B: the water is the dearest part, up to 26 steps of a ray for each pixel in its box, then the depth of field and the beam
+  of sun (14 steps for each pixel). "Mittel" leaves out the depth of field and shortens both rays, "Niedrig" also leaves out
+  beam and dust and draws fewer pixels.
 - C: the dearest. The height of the table is computed up to ten times for each of its pixels, for slope and shadow, and
   once for each of its 100,000 corners. A height map drawn once per frame would take most of that away.
 
@@ -63,6 +89,6 @@ nothing about a real card. What can be counted:
   - Models: modern_arm_chair_01, mid_century_lounge_chair, throw_pillows_01, modern_wooden_cabinet, potted_plant_01,
     potted_plant_04, ceramic_vase_03, hanging_picture_frame_01, hanging_picture_frame_02, book_encyclopedia_set_01,
     jug_01, wooden_bowl_01, wicker_basket_01, Ukulele_01, wooden_stool_01.
-  - Textures: clay_plaster, dark_planks, wood_floor, plank_flooring_02, natural_walnut_veneer, oak_veneer_01.
+  - Textures: clay_plaster, white_plaster_02, dark_planks, wood_floor, plank_flooring_02, natural_walnut_veneer, oak_veneer_01.
   - HDRIs (light and view outside): evening_road_01, tree_lined_driveway, suburban_field_01.
 - **Fonts, SIL Open Font License 1.1**, from the `@fontsource` packages: Newsreader (A), Hanken Grotesk (B), Marcellus (C).

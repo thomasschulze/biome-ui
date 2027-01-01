@@ -43,26 +43,26 @@ const inked: N = Fn(([p]: N[]) => {
   const [across, along] = [{ x: dFdx(flat), y: dFdy(flat) }, { x: dFdx(upright), y: dFdy(upright) }].map(({ x, y }) => ({ x: x.toVar(), y: y.toVar() })) as [Slope, Slope]
   const { words, late, early, speech: said } = tides
   const label = (text: string, x: number, y: number, size: number, shown: N, shift: N) => {
-    ink.assign(max(ink, printed(flat, { text, font: FONT, x, y, size, stretch: 1.75, shown }, shift, across)))
+    ink.assign(max(ink, printed(flat, { text, font: FONT, x, y, size, stretch: 1.5, shown }, shift, across)))
   }
   If(onTable(p).greaterThan(0.01), () => {
     If(words.node.greaterThan(0), () => {
       const come = torn(flat, words.node).toVar()
-      for (const e of EVENTS) label(e.text, xOf(e.hour), 1.405, 0.038, words.node, come)
+      for (const e of EVENTS) label(e.text, xOf(e.hour), 1.405, 0.050, words.node, come)
     })
     If(late.node.greaterThan(0), () => {
-      label('14:30 los\nnass', 0.22, 1.725, 0.042, late.node, torn(flat, late.node))
+      label('Um 14:30\nwirst du nass.', 0.32, 1.725, 0.050, late.node, torn(flat, late.node))
     })
     If(early.node.greaterThan(0), () => {
-      label('14:20 los\ntrocken', -0.29, 1.725, 0.042, early.node, torn(flat, early.node))
+      label('Geh um 14:20, dann\nbleibst du trocken.', -0.215, 1.725, 0.050, early.node, torn(flat, early.node))
     })
     If(said.node.greaterThan(0).and(speechPlace.lessThan(0.5)), () => {
-      ink.assign(max(ink, speech(flat.add(torn(flat, said.node)), -0.2, 1.66, 0.044, 2.0, across).mul(said.node)))
+      ink.assign(max(ink, speech(flat.add(torn(flat, said.node)), -0.2, 1.66, 0.058, 1.8, across).mul(said.node)))
     })
     ink.mulAssign(onTable(p))
   })
   If(p.z.lessThan(-3.78).and(said.node.greaterThan(0)).and(speechPlace.greaterThan(0.5)), () => {
-    ink.assign(speech(upright.add(torn(upright.mul(0.5), said.node).mul(2)), -1.21, 1.62, 0.097, 1, along).mul(said.node))
+    ink.assign(speech(upright.add(torn(upright.mul(0.5), said.node).mul(2)), -1.22, 1.62, 0.125, 1, along).mul(said.node))
   })
   return ink.mul(1.25).min(0.97)
 })
@@ -97,11 +97,15 @@ const path: N = Fn(([p]: N[]) => {
   const light = vec3(0).toVar()
   If(p.y.lessThan(0.05).and(now.way.greaterThan(0.0005)), () => {
     const way = onWay(p)
-    const wide = exp(way.off.div(float(0.19).add(sin(way.s.mul(13).add(life.mul(0.5))).mul(0.025))).pow(2).negate())
+    const wide = exp(way.off.div(float(0.23).add(sin(way.s.mul(13).add(life.mul(0.5))).mul(0.025))).pow(2).negate())
     const river = net(vec2(way.off.mul(24), way.s.mul(60).sub(life.mul(1.6))), life.mul(1.2))
-    light.assign(vec3(1, 0.90, 0.70).mul(wide.mul(river.mul(3.0).add(1.1)).mul(way.there).add(way.head.mul(wide).mul(2.4))))
+    light.assign(vec3(1, 0.90, 0.70).mul(wide.mul(river.mul(5.0).add(1.7)).mul(way.there).add(way.head.mul(wide).mul(4.5))))
   })
   return light
 })
 
-export const glow = (place: Place): N => living(place.p, place.n).add(path(place.p)).add(at(place).water.yzw).mul(at(place).ink.oneMinus())
+/** The wall is dim: light gathers behind what is said there. */
+const behindWords = (p: N): N =>
+  exp(onWall(p).sub(vec2(-1.22, 1.62)).div(vec2(0.42, 0.34)).pow(4).dot(vec2(1, 1)).negate()).mul(step(p.z, -3.78)).mul(speechPlace).mul(tides.speech.node).mul(0.5)
+
+export const glow = (place: Place): N => living(place.p, place.n).add(path(place.p)).add(behindWords(place.p)).add(at(place).water.yzw).mul(at(place).ink.oneMinus())

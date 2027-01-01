@@ -7,7 +7,7 @@ import { Vector4 } from 'three/webgpu'
 import { TABLE } from '../room/places.ts'
 import { now } from '../story/story.ts'
 import { T, type N } from '../tsl.ts'
-import { CAST, DEPTH, EVENTS, HALF, HEIGHT, inBeam, RAIN, SEED, SUN, xOf } from './day.ts'
+import { ASIDE, CAST, DEPTH, EVENTS, HALF, HEIGHT, inBeam, RAIN, SEED, SUN, xOf } from './day.ts'
 import { tides } from './director.ts'
 
 const { Fn, vec2, vec3, vec4, float, mix, smoothstep, sin, cos, length, max, min, abs, dot, exp } = T
@@ -22,7 +22,10 @@ export const drops = Array.from({ length: DROPS }, () => new Vector4(0, 0, 0, -1
 const dropNodes = uniformArray(drops, 'vec4') as N
 
 const bump = (x: N, at: number, wide: number): N => x.sub(at).div(wide).pow(2).negate().exp()
-export const storm = (x: N): N => bump(x, RAIN, 0.115).mul(rain)
+/** Where the rain falls now, and how much is left of it. */
+export const rainAt = float(RAIN).add(tides.dry.node.mul(ASIDE)) as N
+export const wet = rain.mul(tides.dry.node.mul(0.45).oneMinus()) as N
+export const storm = (x: N): N => x.sub(rainAt).div(0.115).pow(2).negate().exp().mul(wet)
 
 /** Height and depth of the middle of the stream. It rises out of the light on the table. */
 const middle = (x: N): N => {
@@ -120,7 +123,7 @@ export const cast: N = Fn(([p]: N[]) => {
   // Noon: a full round of water gathers the sun to one point.
   const noon = length(vec2(x.sub(xOf(12)), u.mul(0.8))).toVar()
   const heart = exp(noon.div(0.020).pow(2).negate()).mul(2.2).add(exp(noon.div(0.085).pow(2).negate()).mul(mesh.mul(0.5).add(0.75))).mul(smoothstep(0.6, 1, open)).toVar()
-  const cloud = exp(length(vec2(x.sub(RAIN).div(0.19), p.z.sub(CAST.z + 0.01).div(0.17))).pow(2).negate()).mul(rain).mul(0.72)
+  const cloud = exp(length(vec2(x.sub(rainAt).div(0.19), p.z.sub(CAST.z + 0.01).div(0.17))).pow(2).negate()).mul(wet).mul(0.72)
   // The sun of the day is strongest at noon; morning and evening are quieter.
   const quiet = exp(length(vec2(x.sub(xOf(12)).div(0.17), p.z.sub(CAST.z + 0.03).div(0.17))).pow(2).negate()).oneMinus().mul(0.40).mul(smoothstep(0.4, 1, open))
   const dark = max(near.mul(0.72).mul(size).mul(heart.mul(0.8).oneMinus().max(0)), max(cloud, quiet)).toVar()

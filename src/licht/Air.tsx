@@ -5,7 +5,7 @@ import { AdditiveBlending, BackSide, InstancedBufferAttribute, InstancedBufferGe
 import { EYE, TABLE } from '../room/places.ts'
 import { now } from '../story/story.ts'
 import { fbm2, hash21, noise2, T, type N } from '../tsl.ts'
-import { CAST, DEPTH, HEIGHT, inBeam, RAIN, SUN, xOf } from './day.ts'
+import { ASIDE, CAST, DEPTH, HEIGHT, inBeam, RAIN, SUN, xOf } from './day.ts'
 import { sunward } from './water.ts'
 import { tides } from './director.ts'
 
@@ -88,13 +88,14 @@ export const Cloud = () => {
     const d = puff(vec2(0, 0)).toVar()
     const lit = d.sub(puff(vec2(0.03, 0.14))).mul(0.8).add(0.5).clamp(0, 1)
     m.colorNode = vec3(mix(vec3(0.12, 0.145, 0.19), vec3(0.80, 0.80, 0.79), lit.mul(smoothstep(-0.5, 0.5, q.y)).mul(0.85).add(0.08)))
-    m.opacityNode = smoothstep(0.22, 0.95, d).mul(smoothstep(1, 0.7, length(q))).mul(smoothstep(0, 0.6, come)).mul(0.88)
+    m.opacityNode = smoothstep(0.22, 0.95, d).mul(smoothstep(1, 0.7, length(q))).mul(smoothstep(0, 0.6, come)).mul(tides.dry.node.mul(0.3).oneMinus()).mul(0.88)
     return { plane: new PlaneGeometry(0.40, 0.21), m }
   }, [])
   const mesh = useRef<Mesh>(null)
   useFrame(({ camera }) => {
     if (!mesh.current) return
     mesh.current.quaternion.copy(camera.quaternion)
+    mesh.current.position.x = RAIN + ASIDE * tides.dry.value
     mesh.current.visible = tides.rain.value > 0.001
   })
   return <mesh ref={mesh} geometry={plane} material={m} position={[RAIN, CLOUD + 0.03, DEPTH]} renderOrder={6} />
@@ -103,7 +104,7 @@ export const Cloud = () => {
 /** Noon: the sun breaks through the water, down to the table. */
 export const Noon = () => {
   const { shaft, m, star, ms } = useMemo(() => {
-    const on = smoothstep(0.6, 1, tides.day.node).mul(tides.rain.node.mul(0.15).oneMinus())
+    const on = smoothstep(0.6, 1, tides.day.node).mul(tides.late.node.mul(0.85).oneMinus())
     const water = new Vector3(xOf(12), HEIGHT, DEPTH)
     const table = new Vector3(xOf(12) + CAST.x, TABLE.y, CAST.z)
     const above = water.clone().addScaledVector(new Vector3().subVectors(water, table), 1.6)

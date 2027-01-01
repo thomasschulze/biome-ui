@@ -1,5 +1,6 @@
 /** What the person says, as letters for the surface it lies on. Redrawn when it changes. */
 import { CanvasTexture, LinearMipmapLinearFilter, NoColorSpace } from 'three/webgpu'
+import { speechPlace } from './director.ts'
 import type { Slope } from '../parts/print.ts'
 import { T, type N } from '../tsl.ts'
 
@@ -32,10 +33,12 @@ export const writeSpeech = (text: string): void => {
   g.font = `600 ${SIZE}px "Hanken Grotesk"`
   g.textAlign = 'center'
   g.textBaseline = 'middle'
+  // The sunny pane on the table and the free wall beside the lamp are not equally wide.
+  const wide = speechPlace.value ? 620 : 830
   const lines: string[] = []
   for (const word of text.split(/\s+/)) {
     const last = lines[lines.length - 1]
-    if (last !== undefined && g.measureText(`${last} ${word}`).width < WIDE - 60) lines[lines.length - 1] = `${last} ${word}`
+    if (last !== undefined && g.measureText(`${last} ${word}`).width < wide) lines[lines.length - 1] = `${last} ${word}`
     else lines.push(word)
   }
   const shown = lines.slice(-3)

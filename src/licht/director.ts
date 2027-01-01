@@ -47,11 +47,12 @@ export const tides = {
   /** The light of the lamp opens to its arc. */
   arc: new Tide(1.3, 1.2),
   warm: new Tide(1.4, 1.6),
-  /** Leaving at the usual time, through the rain. */
+  /** The two sentences of the advice: leaving at the usual time, and ten minutes earlier. */
   late: new Tide(0.9, 0.7),
-  /** Leaving ten minutes earlier. */
   early: new Tide(1.2, 0.8),
-  way: new Tide(2.3, 1.8),
+  /** What the water shows of them: 0 the rain on the way, 1 the rain drawn aside. */
+  dry: new Tide(1.6, 1.1),
+  way: new Tide(3.4, 1.8),
   /** What the person says, on the table or on the wall. */
   speech: new Tide(0.9, 0.7),
 }
@@ -64,8 +65,8 @@ export const speechPlace = uniform(0)
 const places: Record<Focus, { yaw: number; pitch: number; fov: number; far: number }> = {
   rest: { yaw: -7, pitch: -7.5, fov: 40, far: 3.4 },
   day: { yaw: 0, pitch: -19, fov: 34, far: 1.72 },
-  lamp: { yaw: -31, pitch: -4.5, fov: 34, far: 2.55 },
-  way: { yaw: 17, pitch: -17, fov: 39, far: 3.0 },
+  lamp: { yaw: -31, pitch: -4.5, fov: 34, far: 3.5 },
+  way: { yaw: 21, pitch: -13, fov: 36, far: 3.6 },
 }
 
 /** Glides to its goal without ever starting or stopping suddenly. */
@@ -114,19 +115,19 @@ export class Director {
 
   /** Words lie on the surface while they are still being said. */
   hear(text: string): void {
+    if (tides.speech.raw < 0.05) speechPlace.value = this.focus === 'lamp' ? 1 : 0
     this.onSentence(text)
     this.sentence = text
     this.sinceSpeech = text ? -600 : 99
     tides.speech.want = text ? 1 : 0
-    if (tides.speech.raw < 0.05) speechPlace.value = this.focus === 'lamp' ? 1 : 0
   }
 
   say(text: string): boolean {
+    if (tides.speech.raw < 0.05) speechPlace.value = this.focus === 'lamp' ? 1 : 0
     this.sentence = text
     this.onSentence(text)
     this.sinceSpeech = 0
     tides.speech.want = 1
-    if (tides.speech.raw < 0.05) speechPlace.value = this.focus === 'lamp' ? 1 : 0
     if (/tag|heute|wetter|termin/i.test(text)) {
       this.openDay()
       return true
@@ -186,7 +187,7 @@ export class Director {
     this.life += dt * calm
     now.life.value = this.life
     this.sinceSpeech += dt
-    const { day, rain, words, arc, warm, late, early, way, speech } = tides
+    const { day, rain, words, arc, warm, late, early, dry, way, speech } = tides
     if (this.sinceSpeech > (this.sentence === ASK || this.sentence === WARMER ? 1.7 : 2.4)) speech.want = 0
     const asked = this.focus === 'day' || this.focus === 'way' || (this.focus === 'lamp' && day.want > 0)
     if (this.focus !== 'rest') {
@@ -205,14 +206,18 @@ export class Director {
     if (this.focus === 'day' && rain.raw >= 1 && !this.warned && (warm.raw >= 1 || this.sinceDay > 9)) {
       this.warned = true
       this.sinceWarn = 0
-      this.onTell('Um 14:30 losgehen heißt Regen auf dem Weg. Zehn Minuten früher bleibst du trocken.')
+      this.onTell('Um 14:30 wirst du nass. Geh um 14:20, dann bleibst du trocken.')
     }
     if (this.warned) this.sinceWarn += dt
-    late.want = this.warned && this.sinceWarn > 0.6 && this.sinceWarn < 2.6 ? 1 : 0
-    early.want = this.warned && this.sinceWarn > 2.4 ? 1 : 0
+    const advice = this.warned && this.focus !== 'way'
+    late.want = advice && this.sinceWarn > 0.5 ? 1 : 0
+    early.want = advice && this.sinceWarn > 2.3 ? 1 : 0
+    // By hand both can be compared: the water follows the gaze from one sentence to the other.
+    const atLate = this.focus === 'day' && this.gaze.byHand && this.sinceWarn > 5 && this.gaze.x > 0.12 && this.gaze.y < 0.1
+    dry.want = this.warned && this.sinceWarn > 2.3 && !atLate ? 1 : 0
     way.want = this.focus === 'way' && this.sinceWay > 0.25 ? 1 : 0
     if (this.focus === 'way') this.sinceWay += dt
-    if (this.focus === 'way' && this.sinceWay > 9) this.home()
+    if (this.focus === 'way' && this.sinceWay > 11) this.home()
     for (const t of Object.values(tides)) t.step(dt)
     now.warm.value = warm.value
     now.rain.value = rain.value
@@ -226,8 +231,10 @@ export class Director {
     const { view, light, gaze, life } = this
     const at = places[this.focus]
     const free = gaze.byHand ? (this.focus === 'rest' ? 3.5 : 2) : 0
-    view.yaw.goal = at.yaw + gaze.x * free
-    view.pitch.goal = at.pitch + gaze.y * free * 0.6
+    // Along the way the eyes start at its near end and go with the light to the door.
+    const ahead = this.focus === 'way' ? 1 - tides.way.value : 0
+    view.yaw.goal = at.yaw - ahead * 4 + gaze.x * free
+    view.pitch.goal = at.pitch - ahead * 9 + gaze.y * free * 0.6
     view.fov.goal = at.fov
     view.far.goal = at.far
     for (const g of Object.values(view)) g.step(dt)
@@ -267,14 +274,14 @@ export class Director {
 }
 
 /** The film: the same acts, at fixed moments. */
-export const LENGTH = 17
+export const LENGTH = 20
 const script: [at: number, act: (d: Director) => void][] = [
   [1.0, (d) => d.say(ASK)],
   [6.0, (d) => d.lookAtLamp(true)],
   [6.7, (d) => d.say(WARMER)],
   [8.7, (d) => d.lookAtLamp(false)],
-  [13.2, (d) => d.gesture()],
-  [15.0, (d) => d.home()],
+  [13.6, (d) => d.gesture()],
+  [18.0, (d) => d.home()],
 ]
 
 /** Computes the director at a moment of the film. Always the same for the same moment. */
