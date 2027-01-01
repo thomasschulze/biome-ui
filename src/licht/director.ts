@@ -206,6 +206,7 @@ export class Director {
   home(): void {
     this.focus = 'rest'
     reading.close()
+    reading.dropped = `${this.gaze.x} ${this.gaze.y}`
     hours.shut = true
     this.sinceSpeech = 99
     for (const t of Object.values(tides)) if (t !== tides.warm) t.want = 0

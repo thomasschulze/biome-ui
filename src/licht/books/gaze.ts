@@ -42,7 +42,8 @@ export const lookAtBooks = (d: Director, camera: PerspectiveCamera): boolean => 
     return true
   }
   const on = at > row.left - 0.04 && at < row.right + 0.04 && high > 0.42 && high < 0.7
-  rested = on ? rested + 1 : 0
+  if (reading.dropped !== `${x} ${y}`) reading.dropped = ''
+  rested = on && !reading.dropped ? rested + 1 : 0
   if (rested < 5) return false
   rested = left = 0
   reading.lookAt(at, d)

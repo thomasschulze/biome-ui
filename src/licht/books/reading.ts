@@ -60,6 +60,8 @@ export class Reading {
   keyed = false
   /** How far each book is out of the row, 0 to 1. */
   readonly out = BOOKS.map(() => 0)
+  /** Where the gaze was when Escape closed everything: until it moves, it opens nothing again while the view turns back below it. */
+  dropped = ''
   /** Nothing else is written on the wall. */
   free = true
   /** Without a voice, as in a film. */
@@ -92,7 +94,7 @@ export class Reading {
 
   reset(): void {
     hush()
-    Object.assign(this, { pick: -1, chosen: -1, paused: false, word: -1, script: null, printed: null, spread: 0, next: -1, called: false, since: 0, wait: 0, beam: 0.35, clock: 0, pace: 1, voice: 'none', over: 0, typed: '', message: '', shown: '' })
+    Object.assign(this, { pick: -1, chosen: -1, paused: false, word: -1, script: null, printed: null, spread: 0, next: -1, called: false, since: 0, wait: 0, beam: 0.35, clock: 0, pace: 1, voice: 'none', over: 0, typed: '', message: '', shown: '', dropped: '' })
     this.out.fill(0)
   }
 
