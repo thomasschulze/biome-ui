@@ -1,16 +1,17 @@
 /**
- * Has sketch B read aloud as a person would, on the real clock, with a stand-in for the browser's voice: no voice can be
- * heard here. It notes what it is given and answers with the events of the Web Speech API. Prints what happened.
+ * Has sketch B read aloud as a person would, on the real clock, from the recordings or with a stand-in for the browser's voice
+ * that notes what it is given and answers with the events of the Web Speech API. Prints what happened.
  *
- * node scripts/books.ts <address> <folder> <marks|plain|none> <hand|speech> [quality]
+ * node scripts/books.ts <address> <folder> <record|marks|plain|none> <hand|speech|all> [quality]
  *
- * hand: gaze, click, keys; speech: everything by sentences.
+ * hand: gaze, click, keys; speech: everything by sentences; all: each book in turn, looks for its sound and its last word.
+ * record: the recordings are played; else the browser cannot play them and its own voice reads:
  * marks: the voice tells each word; plain: only start and end; none: there is no German voice.
  */
 import { mkdir } from 'node:fs/promises'
 import { launch } from './browser.ts'
 
-const [address = 'http://localhost:5173', folder = 'film', kind = 'marks', part = 'hand', quality = 'low'] = process.argv.slice(2)
+const [address = 'http://localhost:5173', folder = 'film', kind = 'record', part = 'hand', quality = 'low'] = process.argv.slice(2)
 await mkdir(folder, { recursive: true })
 const browser = await launch()
 const page = await browser.newPage({ viewport: { width: 480, height: 270 } })
@@ -21,6 +22,15 @@ page.on('console', (m) => {
   if (m.type() === 'error' || m.type() === 'warning') console.log(`${m.type()}:`, m.text().slice(0, 300))
 })
 await page.addInitScript((kind) => {
+  // The recordings are not in the page: they are caught when they begin.
+  const tapes = new Set<HTMLMediaElement>()
+  Object.assign(window, { tapes })
+  const { play } = HTMLMediaElement.prototype
+  HTMLMediaElement.prototype.play = function () {
+    tapes.add(this)
+    return play.call(this)
+  }
+  if (kind !== 'record') HTMLMediaElement.prototype.canPlayType = () => ''
   const said: { text: string; voice: string; cut: boolean }[] = []
   Object.assign(window, { said })
   let timers: number[] = []
@@ -76,6 +86,7 @@ const state = () => page.evaluate(() => window.licht?.() ?? {})
 const until = async (what: string, test: string) => {
   const ok = await page.waitForFunction(`(() => { const l = window.licht?.(); return l && (${test}) })()`, null, { timeout: 60_000, polling: 100 }).then(() => true, () => false)
   const s = await state()
+  if (!ok) process.exitCode = 1
   console.log(ok ? 'ok  ' : 'FAIL', what, JSON.stringify(Object.fromEntries(['focus', 'pick', 'chosen', 'word', 'open', 'script', 'away', 'speech', 'warm'].map((k) => [k, typeof s[k] === 'number' ? Math.round((s[k] as number) * 100) / 100 : s[k]]))), '|', await page.locator('p[aria-live]').innerText())
   await page.screenshot({ path: `${folder}/books-${kind}-${what.replaceAll(' ', '-')}.png` })
 }
@@ -83,6 +94,23 @@ const said = () => page.evaluate(() => (window as unknown as { said: { text: str
 const say = async (text: string) => {
   await page.keyboard.type(text)
   await page.keyboard.press('Enter')
+}
+/** What sounds: which file, where it is, how many at once. */
+const sound = () =>
+  page.evaluate(() => {
+    const on = [...(window as unknown as { tapes: Set<HTMLMediaElement> }).tapes].filter((t) => !t.paused)
+    return { on: on.length, at: on[0]?.currentTime ?? -1, file: on[0]?.src.slice(-60) ?? '', length: on[0]?.duration ?? 0 }
+  })
+const check = (ok: boolean, ...what: unknown[]) => {
+  if (!ok) process.exitCode = 1
+  console.log(ok ? 'ok  ' : 'FAIL', ...what)
+}
+/** In a pause neither the word nor the sound goes on. */
+const holds = async (what: string) => {
+  const [w, s] = [await word(), await sound()]
+  await page.waitForTimeout(1500)
+  check((await word()) === w && s.on === 0 && (await sound()).on === 0, what, 'holds at word', w)
+  return w
 }
 const word = async () => (await state())['word'] as number
 
@@ -101,24 +129,36 @@ if (part === 'hand') {
   await until('reads', `l.chosen === ${other} && l.word >= 3`)
   await page.mouse.click(240, 120)
   await page.waitForTimeout(700)
-  const held = await word()
-  await page.waitForTimeout(1500)
-  console.log((await word()) === held ? 'ok  ' : 'FAIL', 'pause by click holds at word', held)
+  const held = await holds('pause by click')
   await page.mouse.click(240, 120)
   await until('goes on', `l.word > ${held + 2}`)
   await page.mouse.move(478, 120)
   await until('eyes away, voice goes on', `l.away === 1 && l.word > ${held + 4}`)
   await page.mouse.move(240, 120)
   await page.keyboard.press('Escape')
+  await page.waitForTimeout(100)
+  check((await sound()).on === 0, 'Escape ends the sound')
   await until('everything back', 'l.focus === "rest" && l.open === 0 && l.script === 0 && l.near === 0')
+} else if (part === 'all') {
+  for (const [i, name] of ['Mondnacht', 'Sterntaler', 'Panther', 'Lattenzaun'].entries()) {
+    await say(`Lies ${name}`)
+    await until(`${name} begins`, `l.chosen === ${i} && l.word >= 2`)
+    const a = await sound()
+    await page.waitForTimeout(1000)
+    const b = await sound()
+    if (kind === 'record') check(b.on === 1 && b.at > a.at, name, 'sounds', a.at.toFixed(2), 'to', b.at.toFixed(2), 'of', b.length.toFixed(1), 's')
+    // Near its end, to hear it out.
+    await page.evaluate(() => {
+      for (const t of (window as unknown as { tapes: Set<HTMLMediaElement> }).tapes) if (!t.paused) t.currentTime = t.duration - 4
+    })
+    if (kind === 'record') await until(`${name} ends`, 'l.chosen === -1 && l.open === 0 && l.focus === "books"')
+  }
 } else {
   await say('Lies mir etwas vor')
   await until('read by speech', 'l.focus === "read" && l.word >= 2')
   await say('Stopp')
   await page.waitForTimeout(700)
-  const again = await word()
-  await page.waitForTimeout(1200)
-  console.log((await word()) === again ? 'ok  ' : 'FAIL', 'pause by "Stopp" holds at word', again)
+  const again = await holds('pause by "Stopp"')
   await say('weiter')
   await until('weiter', `l.word > ${again + 1}`)
   await say('Mach das etwas wärmer.')

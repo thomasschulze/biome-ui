@@ -79,8 +79,8 @@ A and C still play a script: Enter or a click is the gesture, the pointer at the
 - **Director** (`director.ts`): film and hand use the same acts. Everything grows and flows back in its own time and can turn
   round at any moment.
 - **Books** (`src/licht/books/`, `src/room/shelf.ts`): see below.
-- **Checks:** `node scripts/books.ts <address> <folder> <marks|plain|none> <hand|speech>` has it read aloud with a stand-in for
-  the voice. `node scripts/hand.ts <address> <folder>` uses it as a person would and prints what is there;
+- **Checks:** `node scripts/books.ts <address> <folder> <record|marks|plain|none> <hand|speech|all>` has it read aloud, from the
+  recordings or with a stand-in for the browser's voice. `node scripts/hand.ts <address> <folder>` uses it as a person would and prints what is there;
   `node scripts/window.ts <address> <folder> <ask|look|back>` does so with the window.
   They run on WebGPU and fail on any error in the console, also when a shader is refused. Clips and stills come from WebGL, which
   forgives more: a good picture there proves nothing for WebGPU.
@@ -111,13 +111,16 @@ A and C still play a script: Enter or a click is the gesture, the pointer at the
   books, so that it can be read from 3.5 m. What is read stands there; at the end of a page a leaf turns.
 - **The words** are light on the wall under the sill. White on a bright wall cannot be read, so the room steps back first.
   Measured in the stills at 1280 x 720: 5.7:1 to 6.6:1 against the wall around the letters. When the eyes are away it is less, on purpose.
-- **The voice** (`voice.ts`) is the browser's `speechSynthesis`: a German voice of this computer first, natural sounding ones
-  before others, then one of a service. The words follow its `boundary` events; if there are none, the time is estimated and
-  corrected after each sentence. Without a German voice the words run silently and the room says so.
-  Where less motion is asked for, the book does not fly but dissolves and is there again, open.
-  The voice was only ever tried with a stand-in, as the server has none.
+- **The voice** is recorded: one file for each book in `public/voice/`, and in `times.json` the second at which each word begins.
+  `record.ts` plays it, and the word that shines is read off the place where the sound is, so the two cannot drift apart.
+  After a pause it goes on from the start of the line. How it was made: see "The recorded voice" below.
+- **Without a recording** (a text whose words have changed, a browser that cannot play Opus) `voice.ts` reads with the browser's
+  `speechSynthesis`: a German voice of this computer first, natural sounding ones before others, then one of a service. The words
+  follow its `boundary` events; if there are none, the time is estimated and corrected after each sentence. Without a German
+  voice the words run silently and the room says so. This was only ever tried with a stand-in, as the server has no voice.
+- Where less motion is asked for, the book does not fly but dissolves and is there again, open.
 
-What this rests on:
+What reading with the browser's voice rests on:
 
 - The list of voices may be empty at first ([specification](https://webaudio.github.io/web-speech-api/), `getVoices()`), and
   `voiceschanged` tells when it has changed ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis/voiceschanged_event)).
@@ -144,6 +147,22 @@ Free of rights in Germany, as each author has been dead for more than 70 years. 
 | [Der Panther](https://de.wikisource.org/wiki/Der_Panther) | Rainer Maria Rilke, 1926 | Neue Gedichte, Insel-Verlag, Leipzig 1907, p. 37 |
 | [Herbsttag](https://de.wikisource.org/wiki/Herbsttag) | Rainer Maria Rilke, 1926 | Das Buch der Bilder, 2nd ed., Axel Junker, Berlin 1906, p. 48 |
 | [Der Lattenzaun](https://de.wikisource.org/wiki/Der_Lattenzaun), [Der Seufzer](https://de.wikisource.org/wiki/Der_Seufzer) | Christian Morgenstern, 1914 | Alle Galgenlieder, Bruno Cassirer, Berlin 1932, in the reprint of Diogenes, Zürich 1981, p. 54 and 33 |
+
+### The recorded voice
+
+A woman's voice that [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) invented from a description in words; the owner chose it
+out of five on 1 January 2027. It is no real person's voice. `scripts/voice/voice.flac` is the first thing it said, and the sample
+all recordings take after. To record again, for instance after a text has changed:
+
+1. Python 3.12 with `voxcpm`, `torch` (2.16, for the processor), `faster-whisper`, `transformers`, `pyloudnorm`, `imageio-ffmpeg` and
+   `soundfile`, and the models named below, each in a folder of its own. `alike.py` needs `qwen-tts` in an environment of its own.
+2. `node scripts/voice/texts.ts > <folder>/texts.json` cuts the texts into 23 pieces, with today's spelling for the voice.
+3. `say.py` speaks them (about ten seconds of work for a second of sound on six cores). Another seed gives another take.
+4. `check.py` writes down what a recogniser hears without knowing the text, and what sounds after the last word; `words.py`
+   finds when each word begins; `alike.py` compares the voice of each piece with the sample.
+5. `join.py` takes the best takes, gives all the same loudness, makes rests at verses and stanzas long enough, and writes the files.
+
+@@RESULT@@
 
 ## How it is made
 
@@ -225,4 +244,8 @@ nothing about a real card. What can be counted:
   (CC0) for a leaf that stands up out of an old block, and the series "Book 06394" to "Book 06490" by Nevit Dilmen in
   [Turning pages](https://commons.wikimedia.org/wiki/Category:Turning_pages) (CC BY-SA 3.0) for the steep curve into the fold, the stepped
   cut, leaves that bend as they fall and glow against the light.
+- **The voice of the books:** made with [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2), code and weights Apache 2.0, which
+  allows use in a product; its makers ask that such speech be marked as made by a machine. Only for checking, nothing of them is shipped: [Whisper medium](https://huggingface.co/Systran/faster-whisper-medium) (MIT),
+  [wav2vec2-large-xlsr-53-german-cv13](https://huggingface.co/oliverguhr/wav2vec2-large-xlsr-53-german-cv13) (Apache 2.0),
+  [Qwen3-TTS Base](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) (Apache 2.0).
 - **Fonts, SIL Open Font License 1.1**, from the `@fontsource` packages: Newsreader (A), Hanken Grotesk (B), Marcellus (C).
