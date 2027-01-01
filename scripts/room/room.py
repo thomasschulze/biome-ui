@@ -129,7 +129,7 @@ def cushions(at, turn):
     """The cushions as cushions.py left them in the chair, with a piped seam."""
     place = Matrix.Translation(at) @ Matrix.Rotation(math.radians(turn), 4, 'Z')
     data = np.load(f'{HERE}/cushions.npz')
-    for name, mat in (('linen', fabric('linen', 'rough_linen', (0.62, 0.53, 0.40), 0.27)), ('wool', fabric('wool', 'poly_wool_herringbone', (0.27, 0.31, 0.22), 0.27))):
+    for name, mat in (('linen', fabric('linen', 'rough_linen', (0.60, 0.545, 0.455), 0.27)), ('wool', fabric('wool', 'poly_wool_herringbone', (0.235, 0.25, 0.205), 0.27))):
         p, uv = data[f'{name}_points'], data[f'{name}_uv']
         me = bpy.data.meshes.new(name)
         me.from_pydata(p.tolist(), [], data[f'{name}_faces'].tolist())

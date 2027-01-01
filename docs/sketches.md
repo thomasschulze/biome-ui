@@ -67,7 +67,9 @@ A and C still play a script: Enter or a click is the gesture, the pointer at the
 To make the room again, with Python 3.13 and `bpy`, `numpy`, `pillow`, `scikit-image` and `OpenEXR`: download the assets
 below as glTF 1k into `<assets>/<name>/`, textures as 2k jpg into `<assets>/tex/<name>_diff.jpg` and `_rough.jpg`, HDRIs
 as 2k into `<assets>/hdri/`; run `room.py` for each look and layer, then `encode.py`. The layer `geometry` writes
-`room.bin`; for B it goes to `public/room/room_b.bin`, as its furniture was set right later.
+`room.bin`; for B it goes to `public/room/room_b.bin`, as its furniture was set right later. Two things in B are our own:
+`guitar.py` builds the guitar, `cushions.py` makes the cushions from cloth and puts them into the armchair (`cushions.npz`, which
+`room.py` reads; its two fabrics also need `_nor.jpg`).
 
 ## Frame time
 
@@ -84,12 +86,14 @@ nothing about a real card. What can be counted:
 
 ## Sources and licences
 
-- **Own work:** the room, table, lamp, window, door, curtains and prints, the being, all shaders and motion.
+- **Own work:** the room, table, lamp, window, door, curtains and prints, guitar and cushions of B, the being, all shaders and motion.
 - **[Poly Haven](https://polyhaven.com), CC0** (may be shipped, no attribution needed), seen in the rendered pictures and
   the geometry in `public/room/`:
   - Models: modern_arm_chair_01, mid_century_lounge_chair, throw_pillows_01, modern_wooden_cabinet, potted_plant_01,
     potted_plant_04, ceramic_vase_03, hanging_picture_frame_01, hanging_picture_frame_02, book_encyclopedia_set_01,
-    jug_01, wooden_bowl_01, wicker_basket_01, Ukulele_01, wooden_stool_01.
-  - Textures: clay_plaster, white_plaster_02, dark_planks, wood_floor, plank_flooring_02, natural_walnut_veneer, oak_veneer_01.
+    jug_01, wooden_bowl_01, wicker_basket_01, Ukulele_01, wooden_stool_01. Of these, throw_pillows_01, ceramic_vase_03,
+    wicker_basket_01 and Ukulele_01 are only in A and C.
+  - Textures: clay_plaster, white_plaster_02, dark_planks, wood_floor, plank_flooring_02, natural_walnut_veneer, oak_veneer_01;
+    for the cushions of B rough_linen and poly_wool_herringbone.
   - HDRIs (light and view outside): evening_road_01, tree_lined_driveway, suburban_field_01.
 - **Fonts, SIL Open Font License 1.1**, from the `@fontsource` packages: Newsreader (A), Hanken Grotesk (B), Marcellus (C).

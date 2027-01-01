@@ -20,11 +20,11 @@ ASSETS, OUT = sys.argv[1:3]
 CHAIR = 0.85  # The same number stands in room.py.
 FRAMES = 30
 N = 40
-SEAT, BACK = 0.024, 0.022  # How deep a cushion is pressed into the seat and into what is behind it.
+SEAT, BACK = 0.034, 0.022  # How deep a cushion is pressed into the seat and into what is behind it.
 # side, pressure of the filling, place on the seat from left to right, lean, roll, turn in degrees
 CUSHIONS = {
-    'linen': (0.45, 1.9, -0.045, -25, 2.5, 2),
-    'wool': (0.40, 1.8, 0.070, -31, -6, -7),
+    'linen': (0.45, 1.6, -0.045, -25, 2.5, 2),
+    'wool': (0.40, 1.5, 0.070, -31, -6, -7),
 }
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -60,7 +60,7 @@ def sewn(name, side, filling, n=N):
                 soft = (1 - a * a) * (1 - b * b)
                 # Cloth is never quite even: without this all folds would come out mirrored.
                 odd = sum(wave[(s + 1) // 2, p, q] * math.sin((p + 1) * 1.7 * a + q) * math.cos((q + 1) * 1.6 * b + p) for p in range(5) for q in range(5))
-                v.append((a * side / 2, -s * 0.03 * soft + 0.002 * odd * soft, b * side / 2))
+                v.append((a * side / 2, -s * 0.03 * soft + 0.005 * odd * soft, b * side / 2))
                 uv.append((i / n * side, j / n * side))
     get = lambda s, i, j: at.get((s, i, j), at[1, i, j])
     for s in (1, -1):
@@ -79,7 +79,7 @@ def sewn(name, side, filling, n=N):
     s.vertex_group_mass = 'hold'
     s.quality, s.mass, s.air_damping = 6, 0.0003, 3
     s.tension_stiffness = s.compression_stiffness = 22
-    s.shear_stiffness, s.bending_stiffness = 9, 0.5
+    s.shear_stiffness, s.bending_stiffness = 9, 0.15
     s.tension_damping = s.compression_damping = 12
     s.bending_damping = 2
     s.use_pressure, s.uniform_pressure_force = True, filling
