@@ -43,6 +43,9 @@ info = {}
 for what, name in (('room', 'shelf'), ('row', 'row')):
     for layer in LAYERS:
         a = read(f'{what}_{layer}')
+        if what == 'room':
+            # Long edges that run nearly level come out of the denoiser in steps, which the view close to a book would show.
+            a = (np.roll(a, 1, 0) + 2 * a + np.roll(a, -1, 0)) / 4
         peak = float(np.percentile(a, 99.9))
         info[f'{name}_{layer}'] = round(peak, 4)
         save((np.maximum(a, 0) / peak) ** (1 / 4), f'{name}_{layer}', 90 if layer in ('day', 'lamp') else 84)

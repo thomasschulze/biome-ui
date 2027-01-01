@@ -64,7 +64,8 @@ const clothOf = (book: Book, shelf: Shelf, there: N, size: { t: number; h: numbe
   const sides = mix(float(size.d).sub(q.x), min(abs(uv.x.add(0.01)), abs(uv.x.sub(1.01))).mul(size.t), spine)
   const rough = noise2(q.mul(900)).mul(0.6).add(noise2(q.mul(210)).mul(0.7))
   const worn = smoothstep(0.95, 1.45, rough.add(smoothstep(0.005, 0, ends).mul(0.42)).add(smoothstep(0.0035, 0, sides).mul(mix(float(0.40), float(0.16), spine)))).toVar()
-  cloth = mix(cloth, mix(base, vec3(0.50, 0.45, 0.36), 0.40), worn.mul(0.7))
+  // On the narrow edges of the boards everything is an edge: there it is rubbed evenly.
+  cloth = mix(cloth, mix(base, vec3(0.50, 0.45, 0.36), 0.40), mix(worn.mul(0.7), float(0.22), is(part, CLOTH.edge).mul(0.8)))
   const gilt = texture(map, vec2(mix(uv.x.mul(1 - SPINE).add(SPINE), uv.x.clamp(0.01, 0.99).mul(SPINE), spine), uv.y)).r
   const stamped = gilt.mul(max(spine, is(part, CLOTH.board).mul(at.y.oneMinus()))).mul(smoothstep(0.85, 1.35, rough.add(worn)).mul(0.6).oneMinus()).toVar()
   // Gold shines where it throws the light to the eyes.

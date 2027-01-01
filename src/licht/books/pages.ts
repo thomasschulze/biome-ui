@@ -163,10 +163,13 @@ export const print = (book: Book, wide: number, high: number): Printed => {
   }
   const pages = page + 1 + ((page + 1) % 2)
 
-  // Pages that only fly by: more of the same hand, in another order.
+  // Pages that only fly by: more of the same hand, in another order. Left ones are taken from the first piece and right ones
+  // from the others, so that no text stands beside itself when the last leaf falls.
   const fill: number[] = []
-  const stanzas = book.pieces.flatMap((p) => (p.text.includes('\n') ? p.text.split('\n\n') : (p.text.match(/[^.]+\./g) ?? [])))
+  const stanzasOf = (pieces: Book['pieces']) => pieces.flatMap((p) => (p.text.includes('\n') ? p.text.split('\n\n') : (p.text.match(/[^.]+\./g) ?? [])))
+  const sides = [stanzasOf(book.pieces.slice(0, 1)), stanzasOf(book.pieces.length > 1 ? book.pieces.slice(1) : book.pieces)]
   for (let at = pages; at <= FILL; at++) {
+    const stanzas = sides[fill.length % 2] as string[]
     fill.push(at)
     page = at
     y = MARGIN.top + 40 * (at % 2)

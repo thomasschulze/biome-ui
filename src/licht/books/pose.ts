@@ -310,7 +310,9 @@ export class Body {
     }
     const shown = { left: base * 2, right: base * 2 + 1 }
     if (gone < 1 && gone > 0) {
-      const backOf = (i: number) => (i < 0 ? BLANK : i === LEAVES.length - 1 ? base * 2 : (fill[(i * 2) % fill.length] as number))
+      // An even number of them, so that left pages stay left.
+      const fills = fill.length & ~1 || 1
+      const backOf = (i: number) => (i < 0 ? BLANK : i === LEAVES.length - 1 ? base * 2 : (fill[(i * 2) % fills] as number))
       shown.left = backOf(fallen.findLastIndex((p) => p >= 0.97))
       for (let i = LEAVES.length - 1; i >= 0; i--) {
         const p = fallen[i] as number
@@ -318,7 +320,7 @@ export class Body {
         if ((p <= 0 && i !== first) || settled) continue
         flying[i] = {
           curves: bend(p, SKEW[i] as number, [0.00014 * (LEAVES.length - i), 0.00014 * (i + 1)]),
-          front: i ? (fill[(i * 2 - 1) % fill.length] as number) : TITLE,
+          front: i ? (fill[(i * 2 - 1) % fills] as number) : TITLE,
           back: backOf(i),
         }
       }
