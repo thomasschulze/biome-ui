@@ -68,6 +68,8 @@ const Drops = ({ light }: { light: Light }) => {
     // Long, width, true size, phase: the same all over one drop.
     const of = varying(vec4(long, wide, size, phase)) as N
     const shown = varying(seen) as N
+    // Droplets thrown up are too small to tremble.
+    const alone = varying(step(0, h.w)) as N
     // A drop gathers the whole room in front of it: above all the window, upside down.
     const v = directionTo(h.xyz)
     const sky = varying(light.seen(normalize(vec3(h.x.mul(-0.2).add(0.05), 0.13, -1)), float(5)).mul(1.15)) as N
@@ -81,13 +83,13 @@ const Drops = ({ light }: { light: Light }) => {
       const edge = W.mul(chord).add(0.00002)
       const body = smoothstep(edge.mul(-0.5), edge.mul(0.5), L.mul(0.5).sub(abs(q.y)).add(edge.mul(0.25)))
       // The share of the time in which the drop covers this point.
-      const cover = chord.mul(mix(chord, float(1), smoothstep(0, 1, D.div(W)))).mul(body).mul(D.div(W)).mul(min(float(1), D.mul(11).div(L.add(D)))).mul(shown).toVar()
+      const cover = chord.mul(mix(chord, float(1), smoothstep(0, 1, D.div(W)))).mul(body).mul(D.div(W)).mul(min(float(1), D.mul(mix(float(21), float(6), smoothstep(0.35, 0.95, D.div(W)))).div(L.add(D)))).mul(shown).toVar()
       // It trembles as it falls (Garg and Nayar 2006), some 340 times a second for a millimetre, less for more.
       const turns = float(342 * SHUTTER).mul(D.mul(1000).max(0.6).pow(-1.5)).min(9)
       const s = q.y.div(L.add(W)).add(0.5)
       const wave = sin(s.mul(turns).add(f).mul(6.283).add(u.mul(1.1)))
       const second = sin(s.mul(turns).mul(1.7).add(f.mul(5.3)).mul(6.283).sub(u.mul(0.8)))
-      const moving = smoothstep(0.8, 3, L.div(D))
+      const moving = smoothstep(0.8, 3, L.div(D)).mul(alone)
       const up = q.y.div(W).mul(2).clamp(-1, 1)
       const turned = mix(smoothstep(0.35, -0.55, up), wave.mul(0.22).add(second.mul(0.12)).add(0.52), moving)
       const c = mix(floor.mul(0.7), sky, turned).toVar()
@@ -104,7 +106,7 @@ const Drops = ({ light }: { light: Light }) => {
     for (const d of drops) {
       if (life <= d.from || n >= MOST) continue
       const age = Math.min(life, d.to) - d.from
-      const before = Math.max(0, life - SHUTTER - d.from)
+      const before = Math.max(0, life - (d.second ? SHUTTER / 3 : SHUTTER) - d.from)
       const put = (into: InstancedBufferAttribute, t: number, w: number) => into.setXYZW(n, d.x + d.vx * t, d.y - d.vy * t - 4.905 * t * t, d.z + d.vz * t, w)
       // It comes out of the cloud little by little.
       let seen = d.second ? 1 : Math.min(1, (d.vy * age + 4.905 * age * age) / 0.05)
@@ -116,7 +118,7 @@ const Drops = ({ light }: { light: Light }) => {
         const x = (d.x + d.vx * age) * k
         if (Math.abs(EYE.y + (y - EYE.y) * k - middleAt(x, life, day)[0]) < bodyAt(x, life, day)) seen *= 0.25
       }
-      put(head, age, d.size)
+      put(head, age, d.second ? -d.size : d.size)
       put(tail, before, Math.floor(seen * 100) + d.phase * 0.98 + 0.01)
       n++
     }
@@ -129,17 +131,17 @@ const Drops = ({ light }: { light: Light }) => {
 /** The thin sheet of water a larger drop throws up: it opens, stands for a moment and falls back. */
 const Crowns = ({ light }: { light: Light }) => {
   const { g, m, place } = useMemo(() => {
-    const { g, made } = instanced(new PlaneGeometry(1, 1, 22, 4), CROWNS, ['place', 'more'])
+    const { g, made } = instanced(new PlaneGeometry(1, 1, 48, 4), CROWNS, ['place', 'more'])
     const [place, more] = made as [InstancedBufferAttribute, InstancedBufferAttribute]
     const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, depthTest: false, side: 2, premultipliedAlpha: true })
     const p = attribute('place', 'vec4')
     const o = attribute('more', 'vec4')
     const [k, size, f] = [o.x, o.y, o.z]
     const shape = Fn(([a, high]: N[]) => {
-      const open = size.mul(k.sqrt().mul(2.1).add(0.7))
+      const open = size.mul(k.sqrt().mul(3.0).add(0.8))
       const fingers = sin(a.mul(f.mul(4).floor().add(7)).add(f.mul(40))).mul(0.5).add(0.5)
-      const rim = fingers.mul(0.45).add(sin(a.mul(3).add(f.mul(17))).mul(0.16)).add(0.62)
-      const tall = size.mul(2.4).mul(k.oneMinus().mul(k).mul(4).pow(0.7)).mul(rim)
+      const rim = fingers.mul(fingers).mul(0.34).add(sin(a.mul(3).add(f.mul(17))).mul(0.15)).add(0.60)
+      const tall = size.mul(4.2).mul(k.oneMinus().mul(k).mul(4).pow(0.7)).mul(rim)
       const r = open.mul(high.mul(high).mul(0.42).add(1))
       return vec3(a.cos().mul(r), high.mul(tall), a.sin().mul(r))
     })
@@ -155,7 +157,7 @@ const Crowns = ({ light }: { light: Light }) => {
       const v = normalize(positionWorld.sub(cameraPosition)).toVar()
       const nn = normalize(normal).toVar()
       const face = abs(dot(nn, v))
-      const sheet = face.oneMinus().pow(2).mul(0.75).add(0.12).add(smoothstep(0.72, 1, high).mul(0.35)).mul(smoothstep(1, 0.6, age)).mul(smoothstep(0, 0.15, high).mul(0.6).add(0.4)).toVar()
+      const sheet = face.oneMinus().pow(1.6).mul(0.55).add(0.12).add(smoothstep(0.6, 1, high).mul(0.22)).mul(smoothstep(1, 0.6, age)).mul(smoothstep(0, 0.35, high)).toVar()
       const c = light.seen(mirrored(reflect(v, nn)), float(3)).mul(1.1).add(vec3(1, 0.93, 0.8).mul(max(dot(reflect(v, nn), TOWARDS), 0).pow(24).add(smoothstep(0.8, 1, high).mul(0.3)).mul(sun).mul(1.4)))
       return vec4(c.mul(sheet), sheet)
     })()
@@ -165,7 +167,7 @@ const Crowns = ({ light }: { light: Light }) => {
     const { life, crowns } = weather
     let n = 0
     for (const c of crowns.list) {
-      const k = (life - c.at) / (0.045 + c.size * 18)
+      const k = (life - c.at) / (0.07 + c.size * 22)
       if (k <= 0 || k >= 1) continue
       place[0].setXYZW(n, c.x, c.y - 0.0008, c.z, 0)
       place[1].setXYZW(n, k, c.size, c.seed, 0)
@@ -270,7 +272,7 @@ const Cloud = ({ steps }: { steps: number }) => {
       const t = life.mul(1.5)
       const threads = at(vec3(x.mul(9), p.y.mul(0.9).add(t.mul(0.7)), z.mul(9))).g.mul(at(vec3(x.mul(2.9).add(life.mul(0.13)), p.y.mul(0.5).add(t.mul(0.4)), z.mul(2.9))).r).mul(2.2)
       const wisps = smoothstep(0.10, 0, under).mul(1.9).mul(at(vec3(x.mul(5), p.y.mul(2.2).add(life.mul(0.22)), z.mul(5))).r.sub(0.34).max(0).mul(2.4))
-      return mask.mul(smoothstep(0, 0.03, under)).mul(smoothstep(0.25, 0.75, threads).mul(falling).mul(0.75).add(wisps.mul(come)))
+      return mask.mul(smoothstep(0, 0.03, under)).mul(smoothstep(HIGH.from + 0.02, HIGH.from + 0.09, p.y)).mul(smoothstep(0.25, 0.75, threads).mul(falling).mul(0.75).add(wisps.mul(come)))
     }
     m.colorNode = vec4(0)
     m.fragmentNode = Fn(() => {

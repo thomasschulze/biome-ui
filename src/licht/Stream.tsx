@@ -13,7 +13,7 @@ import { sharpness } from './quality.ts'
 import { weather } from './weather.ts'
 import { cast, distance, DROPS, drops, rings, rippled, storm, sunward } from './water.ts'
 
-const { Fn, If, Loop, Break, Discard, vec3, vec4, float, mix, step, smoothstep, dot, length, max, min, normalize, refract, reflect, exp, positionWorld, cameraPosition, cameraViewMatrix, cameraNear, cameraFar, viewZToPerspectiveDepth } = T
+const { Fn, If, Loop, Break, Discard, vec3, vec4, float, mix, step, smoothstep, sin, dot, length, max, min, normalize, refract, reflect, exp, positionWorld, cameraPosition, cameraViewMatrix, cameraNear, cameraFar, viewZToPerspectiveDepth } = T
 
 /** Water has 1.33. A little less keeps more of the room recognisable in a stream this thin. */
 const DENSITY = 1.24
@@ -26,6 +26,18 @@ const skin = (p: N): N => {
   return normalize(corners.map((k) => k.mul(distance(p.add(k.mul(e))))).reduce((a, b) => a.add(b)))
 }
 
+/** Fine waves that run along with the stream, too small for its shape: only the slope of the skin knows them. */
+const fine = (p: N): N => {
+  const t = now.life
+  const around = p.y.sub(HEIGHT).mul(90).add(p.z.sub(DEPTH).mul(70)).toVar()
+  const bend = sin(p.x.mul(23).sub(t.mul(0.8)).add(around)).toVar()
+  const a = sin(p.x.mul(118).sub(t.mul(2.6)).add(bend.mul(2.2)).add(around.mul(0.9)))
+  const b = sin(p.x.mul(211).sub(t.mul(4.1)).sub(around.mul(1.7)).add(bend.mul(1.6)))
+  // They come in groups, with calm water between them.
+  const some = sin(p.x.mul(17).sub(t.mul(0.55)).add(bend)).mul(0.5).add(0.5).pow(1.5)
+  return vec3(a.mul(0.15).add(b.mul(0.09)), b.mul(0.09), a.sub(b).mul(0.07)).mul(some)
+}
+
 /** The room as it lies behind a point in the water, with the light the water throws on the table. */
 const behind = (light: Light, p: N, d: N): N => {
   const down = min(d.y, -0.0001)
@@ -34,7 +46,7 @@ const behind = (light: Light, p: N, d: N): N => {
   const on = p.add(d.mul(k)).toVar()
   const table = step(d.y, -0.001).mul(step(TABLE.left, on.x)).mul(step(on.x, TABLE.right)).mul(step(TABLE.far, on.z)).mul(step(on.z, TABLE.near)).toVar()
   const at = directionTo(mix(p.add(d.mul(far)), on, table)).toVar()
-  const c = light.seen(at, float(0.4)).toVar()
+  const c = light.seen(at, float(1.4)).toVar()
   If(table.greaterThan(0.5), () => {
     const l = cast(on).toVar()
     c.assign(c.mul(l.x.oneMinus()).add(light.albedo(at).mul(l.yzw)))
@@ -58,7 +70,8 @@ const waterOf = (light: Light, steps: number): MeshBasicNodeMaterial => {
       const r = d.div(t)
       If(r.lessThan(best), () => {
         best.assign(r)
-        at.assign(t)
+        // The last small step onto the skin itself, else the stops of the ray show as lines.
+        at.assign(t.add(d.min(0.0004)))
       })
       If(d.lessThan(0.0004).or(t.greaterThan(end)), () => {
         Break()
@@ -72,6 +85,9 @@ const waterOf = (light: Light, steps: number): MeshBasicNodeMaterial => {
     const p = eye.add(v.mul(at)).toVar()
     const n = skin(p).toVar()
     const s = storm(p.x).toVar()
+    // Not on threads and droplets, which the skin holds round.
+    const broad = smoothstep(0.004, 0.018, distance(p.sub(n.mul(0.02))).negate()).toVar()
+    n.assign(normalize(n.add(fine(p).mul(broad))))
     If(s.greaterThan(0.02).and(n.y.greaterThan(0.1)), () => {
       const tilt = rippled(p).toVar()
       n.assign(normalize(n.sub(vec3(tilt.x, 0, tilt.y))))
@@ -87,9 +103,14 @@ const waterOf = (light: Light, steps: number): MeshBasicNodeMaterial => {
     })
     const p2 = p.add(inside.mul(way)).toVar()
     const n2 = skin(p2).toVar()
+    n2.assign(normalize(n2.add(fine(p2).mul(broad).mul(0.6))))
+    // The ray stops a little before or behind the skin: the rest of the way, along its slope.
+    p2.subAssign(inside.mul(distance(p2).div(max(dot(inside, n2), 0.3)).clamp(-0.006, 0.006)))
     const bent = refract(inside, n2.negate(), DENSITY).toVar()
     // At a flat angle the light stays in and is thrown back.
-    const out = normalize(mix(reflect(inside, n2.negate()), bent, step(0.1, length(bent)))).toVar()
+    const thrown = mix(reflect(inside, n2.negate()), bent, step(0.1, length(bent)))
+    // Less bent than in truth, so the room stays to be seen through it and it does not turn to glass.
+    const out = normalize(mix(thrown, v, 0.38)).toVar()
     const c = behind(light, p2, out).toVar()
     // Clear, a little green-blue where it is deep; heavy and dark under the rain.
     const thickness = way.min(0.12)
@@ -102,9 +123,9 @@ const waterOf = (light: Light, steps: number): MeshBasicNodeMaterial => {
     const noon = p2.sub(vec3(xOf(12), HEIGHT, DEPTH)).length().div(0.034).pow(2).negate().exp()
     c.addAssign(vec3(1, 0.86, 0.60).mul(noon).mul(1.5).mul(smoothstep(0.7, 1, tides.day.node)))
     const face = max(dot(n, v.negate()), 0)
-    const mirror = float(0.02).add(face.oneMinus().pow(5).mul(0.98)).toVar()
+    const mirror = float(0.02).add(face.oneMinus().pow(5).mul(0.60)).toVar()
     const back = reflect(v, n).toVar()
-    c.assign(mix(c, light.seen(mirrored(back), float(1)), mirror))
+    c.assign(mix(c, light.seen(mirrored(back), float(2.5)), mirror))
     c.addAssign(vec3(1, 0.95, 0.86).mul(sunward(back).pow(420)).mul(14).mul(inBeam(p, 0.05)).mul(calm))
     return vec4(c, cover)
   })()
@@ -163,7 +184,7 @@ export const Stream = ({ light, steps }: { light: Light; steps: number }) => {
     weather.rings.list.forEach((r, i) => {
       const age = weather.life - r.at
       const k = Math.min(1, age / 0.42)
-      rings[i]?.set(r.x, r.z, age, 0.75 * Math.min(1, r.size / 0.0028) * (1 - k) ** 1.5)
+      rings[i]?.set(r.x, r.z, age, 0.5 * Math.min(1, r.size / 0.0028) * (1 - k) ** 1.5)
     })
   })
   return <mesh ref={mesh} geometry={box} material={material} frustumCulled={false} renderOrder={4} />

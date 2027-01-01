@@ -118,13 +118,13 @@ export class Weather {
     const big = d.size > 0.0016 && this.random() < 0.45
     if (d.onWater && big) this.mark(this.crowns, d, x, y, z)
     // A crown breaks up into droplets; a small drop throws up one or none.
-    const n = big ? 2 + Math.floor(this.random() * 4) : this.random() < 0.13 ? 1 : 0
+    const n = big ? 1 + Math.floor(this.random() * 4) : this.random() < 0.05 ? 1 : 0
     const from = this.random() * 6.28
     for (let i = 0; i < n; i++) {
       const a = from + ((i + this.random() * 0.6) / n) * 6.28
       const out = (0.10 + 0.26 * this.random()) * (d.onWater ? 1 : 1.5)
       const up = (0.35 + 0.75 * this.random() ** 1.5) * (d.onWater ? 1 : 0.6)
-      this.throwUp(d, x, y, z, Math.cos(a) * out + d.vx * 0.3, up, Math.sin(a) * out, d.size * (0.18 + 0.2 * this.random()), open)
+      this.throwUp(d, x, y, z, Math.cos(a) * out + d.vx * 0.3, up, Math.sin(a) * out, d.size * (0.22 + 0.25 * this.random()), open)
     }
     // The jet in the middle, once the hole has closed.
     if (d.onWater && d.size > 0.0023) this.throwUp({ ...d, to: d.to + 0.05 }, x, y, z, 0, 0.55 + 0.35 * this.random(), 0, d.size * 0.55, open)
@@ -148,7 +148,7 @@ export class Weather {
     // First the cloud, then a few drops, then the shower. Density comes in waves.
     const k = Math.min(1, Math.max(0, (rain - 0.35) / 0.65))
     const waves = 0.68 + 0.32 * (Math.sin(life * 1.9 + Math.sin(life * 0.7) * 2) * 0.6 + Math.sin(life * 5.3 + 2) * 0.4)
-    this.strength = k * k * (1 - 0.5 * dry) * waves
+    this.strength = k * k * (1 - 0.3 * dry) * waves
     this.owed += this.strength * this.rate * dt
     for (; this.owed >= 1; this.owed--) this.bear(life - this.random() * dt, open)
     const landed = this.drops.filter((d) => d.to <= life)
