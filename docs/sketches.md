@@ -179,8 +179,17 @@ nothing about a real card. What can be counted:
   beam and dust and draws fewer pixels.
   The rain of drops costs about what the one of strokes did: in software at 640 × 360, old and new in turn, 1143 and 1129 ms
   for "Hoch", 993 and 929 for "Mittel", 416 and 397 for "Niedrig". Not measured on a graphics card.
-  The books (`node scripts/pace.ts`, software, 640 x 360, "Hoch", without and with them, in turn, on a busy computer): at rest 310
-  and 349 ms, the day 345 and 326, the lamp 227 and 271.
+  The books that open as bodies (`act=books`, software, 640 x 360, in turn, busy computer, milliseconds for each picture). Before is the book
+  as a folded card (043ebd0), without the window; the second number leaves the window out too, so that the book is seen alone:
+
+  | | At rest, before | After | Opening, before | After | Reading, before | After |
+  |---|---|---|---|---|---|---|
+  | Hoch | 283 | 301 | 245 | 292 | 238 | 275 |
+  | Mittel | 232 | 240 | 191 | 253 | 193 | |
+  | Niedrig | 110 | | 116 | 159 | 125 | |
+
+  With everything in it, at rest: "Hoch" 505 ms and 503 without any books, "Niedrig" 117 and 104. In these films the clouds of the window are
+  drawn anew all the time, about 160 to 200 ms for "Hoch"; in the hand that is so only while the eyes are at the window.
   The window, in software at 640 × 360, before and after it, in turn, milliseconds for each picture (the computer was also
   used by others, so about a tenth is noise):
 
