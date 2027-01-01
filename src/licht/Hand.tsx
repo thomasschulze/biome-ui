@@ -9,6 +9,7 @@ import { BULB } from '../room/places.ts'
 import { lookAtBooks } from './books/gaze.ts'
 import { reading } from './books/reading.ts'
 import { stage } from './director.ts'
+import { lookAtWindow } from './look.ts'
 import { pace, QUALITIES, type Choice, type Quality } from './quality.ts'
 import { writeSpeech } from './speech.ts'
 
@@ -51,6 +52,7 @@ export const Hand = ({ first, onQuality }: { first: Choice; onQuality: (q: Quali
     // The gaze has to rest on the lamp for a moment, and has to really leave it, as the head turns meanwhile.
     const look = setInterval(() => {
       if (!eyes.camera || lookAtBooks(director, eyes.camera) || !gaze.byHand) return
+      lookAtWindow(director, eyes.camera)
       lamp.copy(BULB).project(eyes.camera)
       const off = Math.hypot(lamp.x - gaze.x, (lamp.y - gaze.y) * 0.6)
       if (director.focus !== 'lamp') {

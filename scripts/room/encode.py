@@ -53,5 +53,13 @@ for look in 'abc':
         save((np.maximum(a, 0) / peak) ** (1 / 4), f'{look}_{name}.webp', 90)
     small = Image.fromarray((np.clip(albedo, 0, 1) ** (1 / 2.2) * 255).astype('u1'))
     small.save(f'{OUT}/{look}_albedo.webp', quality=82, method=6)
+# The weather in the window of B comes from a folder of its own, if that is all that has been made anew.
+for layer, q in (('overcast', 84), ('evening', 84)):
+    a = read(f'{SRC}/b_{layer}.exr')
+    if a is None or PREVIEW:
+        continue
+    peak = float(np.percentile(a, 99.8))
+    info['b'][layer] = round(peak, 4)
+    save((np.maximum(a, 0) / peak) ** (1 / 4), f'b_{layer}.webp', q)
 if not PREVIEW:
     json.dump(info, open(PEAKS, 'w'))

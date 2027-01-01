@@ -6,7 +6,7 @@ import { useLoader } from '@react-three/fiber'
 import { BufferAttribute, BufferGeometry, ClampToEdgeWrapping, FileLoader, LinearMipmapLinearFilter, NoColorSpace, TextureLoader, Vector3, type Texture } from 'three/webgpu'
 import { sharpness } from '../licht/quality.ts'
 import { T, type N } from '../tsl.ts'
-import type { Light } from './light.ts'
+import { weathered, type Light } from './light.ts'
 import info from './shelf.json'
 
 const { Fn, If, vec2, vec3, float, asin, atan, texture, mix, smoothstep, uniform, log2, max, min } = T
@@ -16,7 +16,7 @@ const rad = Math.PI / 180
 const SHELF = { view: [-15, 18, -19.5, -3], fine: 62 } as const
 const ROW = { view: [1.5, 11.5, -13.5, -7.5], fine: 110 } as const
 
-const NAMES = ['shelf_day', 'shelf_lamp', 'shelf_albedo', 'shelf_cast', 'row_day', 'row_lamp', 'row_albedo', 'row_cast'] as const
+const NAMES = ['shelf_day', 'shelf_lamp', 'shelf_albedo', 'shelf_cast', 'shelf_overcast', 'shelf_evening', 'row_day', 'row_lamp', 'row_albedo', 'row_cast', 'row_overcast', 'row_evening'] as const
 type Maps = Record<(typeof NAMES)[number], Texture>
 
 /** 1 when the open book leans in front of the row: then its shadow lies there. */
@@ -55,7 +55,8 @@ const build = (light: Light, maps: Maps): Shelf => {
       at,
       seen: (q: N) => {
         const shadow = mix(float(1), texture(maps[`${name}_cast`], q).level(0).r, landed)
-        const day = read(maps[`${name}_day`], q, level, 4).mul(info[`${name}_day`]).mul(light.dayGain).mul(shadow)
+        const of = (layer: 'day' | 'overcast' | 'evening') => read(maps[`${name}_${layer}`], q, level, 4).mul(info[`${name}_${layer}`])
+        const day = weathered(of('day'), () => of('overcast'), () => of('evening')).mul(light.dayGain).mul(shadow)
         return tone(day.add(read(maps[`${name}_lamp`], q, less(1), 4).mul(info[`${name}_lamp`]).mul(light.lampColour)))
       },
       albedo: (q: N) => read(maps[`${name}_albedo`], q, level, 2.2),
@@ -91,7 +92,7 @@ const build = (light: Light, maps: Maps): Shelf => {
   return {
     room: { ...light, seen: (d) => seen(d), albedo: (d) => albedo(d) },
     row: { seen: (d) => row.seen(row.at(d)), albedo: (d) => row.albedo(row.at(d)) },
-    lit: (colour, n, open) => tone(colour.mul(open).mul(cube(info.ball_day, n).mul(light.dayGain).add(cube(info.ball_lamp, n).mul(light.lampColour)))),
+    lit: (colour, n, open) => tone(colour.mul(open).mul(weathered(cube(info.ball_day, n), () => cube(info.ball_overcast, n), () => cube(info.ball_evening, n)).mul(light.dayGain).add(cube(info.ball_lamp, n).mul(light.lampColour)))),
   }
 }
 

@@ -27,10 +27,10 @@ export const SUN = new Vector3(0.09, 1.49, -2.4).normalize()
 /** Where the light through a point of the stream meets the table. */
 export const CAST = { x: (-SUN.x / SUN.y) * (HEIGHT - TABLE.y), z: DEPTH - (SUN.z / SUN.y) * (HEIGHT - TABLE.y) }
 
-/** 1 where the sun reaches a point through the window, 0 in the shadow of the wall. */
-export const inBeam = (p: N, soft = 0.03): N => {
-  const s = p.z.sub(-3.95).div(-SUN.z)
-  const at = p.add(vec3(SUN.x, SUN.y, SUN.z).mul(s))
+/** 1 where the sun (by default that of now) reaches a point through the window, 0 in the shadow of the wall. */
+export const inBeam = (p: N, soft = 0.03, sun: N = vec3(SUN.x, SUN.y, SUN.z)): N => {
+  const s = p.z.sub(-3.95).div(sun.z.negate())
+  const at = p.add(sun.mul(s))
   const x = at.x.sub(WINDOW.x).abs()
   const bar = smoothstep(0.02, 0.02 + soft, x)
   return smoothstep(0.52 + soft, 0.52 - soft, x).mul(smoothstep(0.86 - soft, 0.86 + soft, at.y)).mul(smoothstep(2.12 + soft, 2.12 - soft, at.y)).mul(bar).mul(step(0, s))

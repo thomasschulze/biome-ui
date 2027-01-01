@@ -64,7 +64,7 @@ export const gathered: N = Fn(([p, n]: N[]) => {
 /** The same light on the book itself. `seen`: how much of it gets past the other leaves. */
 export const resting: N = Fn(([p, n, seen]: N[]) => {
   const facing = max(dot(n, from).add(0.06), 0).div(1.06)
-  return vec3(...WARM).mul(pool(p, rippling(p))).mul(facing).mul(seen).mul(open.node).mul(away.node.mul(0.6).oneMinus()).mul(0.98)
+  return vec3(...WARM).mul(pool(p, rippling(p))).mul(facing).mul(seen).mul(open.node).mul(away.node.mul(0.6).oneMinus()).mul(0.88)
 })
 /** Light that has gone through a raised leaf: the eyes are on its other side. */
 export const through: N = Fn(([p, n]: N[]) => vec3(1, 0.80, 0.52).mul(pool(p, float(0))).mul(max(dot(n, from).negate(), 0)).mul(open.node).mul(0.42))

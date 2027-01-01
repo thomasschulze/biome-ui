@@ -60,6 +60,8 @@ export class Reading {
   keyed = false
   /** How far each book is out of the row, 0 to 1. */
   readonly out = BOOKS.map(() => 0)
+  /** Nothing else is written on the wall. */
+  free = true
   /** Without a voice, as in a film. */
   mute = false
   word = -1
@@ -130,6 +132,11 @@ export class Reading {
   hear(text: string, d: Director): boolean {
     this.typed = d.focus === 'books' || d.focus === 'read' ? text : ''
     return this.typed !== ''
+  }
+
+  /** True if it names a book or asks for one. */
+  asked(text: string): boolean {
+    return READ.test(text) || BOOKS.some((b) => b.called.test(text))
   }
 
   /** True if the sentence was meant for the books. */
@@ -303,7 +310,7 @@ export class Reading {
       lights.line.value = 0
       if (!this.paused) this.utter()
     }
-    t.script.want = reads && this.script ? 1 : 0
+    t.script.want = reads && this.script && this.free ? 1 : 0
     t.away.want = d.focus === 'read' && this.turned ? 1 : 0
     this.read(dt)
     this.leaf(dt)
@@ -387,7 +394,8 @@ export class Reading {
     if (this.message && reads && this.script) this.told += dt
     else this.told = 0
     let text = ''
-    if (this.typed) text = this.typed
+    if (!this.free) text = ''
+    else if (this.typed) text = this.typed
     else if (this.paused) text = 'Pause'
     else if (this.message && this.told > 0 && this.told < 7) text = this.message
     else if (b && bookTides.near.raw > 0.5 && !(reads && open.raw > 0.26)) text = `${b.title}\n${b.author}`
