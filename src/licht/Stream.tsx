@@ -46,7 +46,7 @@ const behind = (light: Light, p: N, d: N): N => {
   const on = p.add(d.mul(k)).toVar()
   const table = step(d.y, -0.001).mul(step(TABLE.left, on.x)).mul(step(on.x, TABLE.right)).mul(step(TABLE.far, on.z)).mul(step(on.z, TABLE.near)).toVar()
   const at = directionTo(mix(p.add(d.mul(far)), on, table)).toVar()
-  const c = light.seen(at, float(1.4)).toVar()
+  const c = light.seen(at, float(2)).toVar()
   If(table.greaterThan(0.5), () => {
     const l = cast(on).toVar()
     c.assign(c.mul(l.x.oneMinus()).add(light.albedo(at).mul(l.yzw)))
@@ -110,12 +110,12 @@ const waterOf = (light: Light, steps: number): MeshBasicNodeMaterial => {
     // At a flat angle the light stays in and is thrown back.
     const thrown = mix(reflect(inside, n2.negate()), bent, step(0.1, length(bent)))
     // Less bent than in truth, so the room stays to be seen through it and it does not turn to glass.
-    const out = normalize(mix(thrown, v, 0.38)).toVar()
+    const out = normalize(mix(thrown, v, 0.54)).toVar()
     const c = behind(light, p2, out).toVar()
     // Clear, a little green-blue where it is deep; heavy and dark under the rain.
     const thickness = way.min(0.12)
     c.mulAssign(exp(mix(vec3(4.6, 1.7, 1.3), vec3(11, 7.6, 6.2), s).mul(thickness).negate()))
-    c.mulAssign(mix(vec3(1), vec3(0.40, 0.46, 0.54), s.mul(0.85)))
+    c.mulAssign(mix(vec3(1), vec3(0.62, 0.69, 0.78), s.mul(0.85)))
     const sunny = inBeam(p2, 0.05).toVar()
     const calm = s.mul(0.9).oneMinus()
     // The sun through the water. At noon it stands behind it.
@@ -123,11 +123,12 @@ const waterOf = (light: Light, steps: number): MeshBasicNodeMaterial => {
     const noon = p2.sub(vec3(xOf(12), HEIGHT, DEPTH)).length().div(0.034).pow(2).negate().exp()
     c.addAssign(vec3(1, 0.86, 0.60).mul(noon).mul(1.5).mul(smoothstep(0.7, 1, tides.day.node)))
     const face = max(dot(n, v.negate()), 0)
-    const mirror = float(0.02).add(face.oneMinus().pow(5).mul(0.60)).toVar()
+    const mirror = float(0.02).add(face.oneMinus().pow(5).mul(0.55)).toVar()
     const back = reflect(v, n).toVar()
-    c.assign(mix(c, light.seen(mirrored(back), float(2.5)), mirror))
-    c.addAssign(vec3(1, 0.95, 0.86).mul(sunward(back).pow(420)).mul(14).mul(inBeam(p, 0.05)).mul(calm))
-    return vec4(c, cover)
+    c.assign(mix(c, light.seen(mirrored(back), float(4)), mirror))
+    c.addAssign(vec3(1, 0.95, 0.86).mul(sunward(back).pow(160)).mul(9).mul(inBeam(p, 0.05)).mul(calm))
+    // Towards its edge a thin skin of water, not a rim of glass.
+    return vec4(c, cover.mul(smoothstep(0, 0.6, face).mul(0.35).add(0.65)))
   })()
   // For the depth of field it is enough to know that the water hangs where the stream does.
   const u = positionWorld.sub(cameraPosition)
