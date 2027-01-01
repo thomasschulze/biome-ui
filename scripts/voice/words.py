@@ -41,7 +41,7 @@ def lay(logp, ids):
     for f in range(t - 1, -1, -1):
         if s % 2:
             held[s // 2] = (f, held.get(s // 2, (f, f))[1])
-        s -= back[f, s]
+        s -= int(back[f, s])
     return [held[i] for i in range(len(ids))]
 
 
@@ -71,6 +71,8 @@ for take in sys.argv[3:] or sorted(p.stem for p in folder.glob("*-*.wav")):
         if words:
             words[-1][1] = min(words[-1][1], start)
         words.append([round(start, 3), round(max(end, start + 0.04), 3)])
+    # It lets go of a last vowel long before the sound ends.
+    words[-1][1] = round(max(words[-1][1], next((s for s, e in quiet if s >= words[-1][0] + 0.12 and e - s > 0.12), len(a) / RATE)), 3)
     sure = float(np.mean([logp[held[i][0], ids[i]] for i in range(len(ids))]))
     file = folder / f"{take}.json"
     result = json.loads(file.read_text())

@@ -15,6 +15,8 @@ const [address = 'http://localhost:5173', folder = 'film', kind = 'record', part
 await mkdir(folder, { recursive: true })
 const browser = await launch()
 const page = await browser.newPage({ viewport: { width: 480, height: 270 } })
+// The single file has to do without a network.
+if (address.startsWith('file:')) await page.context().setOffline(true)
 page.on('pageerror', (e) => console.log('page:', e.message))
 page.on('console', (m) => {
   // A shader the card refuses leaves the rest running: the picture is wrong, the state is not.

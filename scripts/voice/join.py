@@ -58,7 +58,7 @@ for k, piece in enumerate(pieces):
         else:
             # A bare dash shines in the middle of its rest.
             before, after = mine[-1], next((begins[n] for n, v in enumerate(voiced) if v > i), None)
-            mine.append(round(base + after - 0.25, 2) if after is not None and base + after - 0.25 > before + 0.2 else round(base + len(sound) / RATE - want[-1], 2))
+            mine.append(round(base + after - 0.25, 2) if after is not None and base + after - 0.25 > before + 0.2 else round(base + len(sound) / RATE - want[-1] + 0.3, 2))
     books[piece["book"]].append(sound)
 
 (repo / "public/voice").mkdir(exist_ok=True)

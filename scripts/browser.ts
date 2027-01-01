@@ -11,6 +11,8 @@ export const launchArgs = [
   '--use-angle=swiftshader',
   '--use-webgpu-adapter=swiftshader',
   '--enable-unsafe-swiftshader',
+  // As people's browsers do: no sound before a click or a key.
+  '--autoplay-policy=document-user-activation-required',
 ]
 
 export const launch = (): Promise<Browser> => chromium.launch({ channel: 'chromium', args: launchArgs })
