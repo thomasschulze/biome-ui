@@ -7,6 +7,7 @@ import { BufferAttribute, BufferGeometry, ClampToEdgeWrapping, FileLoader, Linea
 import { sharpness } from '../licht/quality.ts'
 import { T, type N } from '../tsl.ts'
 import { weathered, type Light } from './light.ts'
+import type { Corner } from './Room.tsx'
 import info from './shelf.json'
 
 const { Fn, If, vec2, vec3, float, asin, atan, texture, mix, smoothstep, uniform, log2, max, min } = T
@@ -18,6 +19,19 @@ const ROW = { view: [1.5, 11.5, -13.5, -7.5], fine: 110 } as const
 
 const NAMES = ['shelf_day', 'shelf_lamp', 'shelf_albedo', 'shelf_cast', 'shelf_overcast', 'shelf_evening', 'row_day', 'row_lamp', 'row_albedo', 'row_cast', 'row_overcast', 'row_evening'] as const
 type Maps = Record<(typeof NAMES)[number], Texture>
+
+/** Borders of the picture of the sideboard as planes through the eyes: how far inside each of them a corner lies. */
+const borders = ([x, y, z]: Corner): number[] => {
+  const [left, right, foot, head] = SHELF.view.map((a) => a * rad) as [number, number, number, number]
+  // A line of equal height in the picture is no plane; the lowest plane that holds it is a little steeper.
+  const lowest = Math.tan(foot) / Math.cos(Math.max(-left, right))
+  return [x * Math.cos(left) + z * Math.sin(left), -z * Math.sin(right) - x * Math.cos(right), y + z * lowest, -z * Math.tan(head) - y]
+}
+/** True if a triangle may reach into it: unless all its corners lie beyond the same border. */
+export const onShelf = (corners: readonly Corner[]): boolean => {
+  const all = corners.map(borders)
+  return [0, 1, 2, 3].every((i) => all.some((b) => (b[i] as number) > 0))
+}
 
 /** 1 when the open book leans in front of the row: then its shadow lies there. */
 export const landed = uniform(0)
