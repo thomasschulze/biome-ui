@@ -144,7 +144,9 @@ const march = (steps: number): N =>
         reached.addAssign(t.mul(held.oneMinus()).mul(through))
         through.mulAssign(held)
       })
-      If(through.lessThan(0.02), () => Break())
+      If(through.lessThan(0.02), () => {
+        Break()
+      })
       t.addAssign(dt)
     })
     // Far clouds fade into the air before them.

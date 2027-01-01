@@ -110,6 +110,15 @@ nothing about a real card. What can be counted:
   beam and dust and draws fewer pixels.
   The rain of drops costs about what the one of strokes did: in software at 640 × 360, old and new in turn, 1143 and 1129 ms
   for "Hoch", 993 and 929 for "Mittel", 416 and 397 for "Niedrig". Not measured on a graphics card.
+  The window, in software at 640 × 360, before and after it, in turn, milliseconds for each picture (the computer was also
+  used by others, so about a tenth is noise):
+
+  | | At rest, before | At rest, after | The day on the table, before | After | The window in the rain |
+  |---|---|---|---|---|---|
+  | Hoch | 1008 | 979 | 932 | 946 and 1062 | 968 |
+  | Mittel | 525 | 586 | | | 485 |
+  | Niedrig | 90 | 100 | | | 99 |
+
 - C: the dearest. The height of the table is computed up to ten times for each of its pixels, for slope and shadow, and
   once for each of its 100,000 corners. A height map drawn once per frame would take most of that away.
 
