@@ -4,7 +4,7 @@
  *
  * node scripts/books.ts <address> <folder> <record|marks|plain|none> <hand|speech|all> [quality]
  *
- * hand: gaze, click, keys; speech: everything by sentences; all: each book in turn, looks for its sound and its last word.
+ * hand: gaze, click, keys; speech: everything by sentences; all: each book in turn, looks for its sound, a pause and its last word.
  * record: the recordings are played; else the browser cannot play them and its own voice reads:
  * marks: the voice tells each word; plain: only start and end; none: there is no German voice.
  */
@@ -149,6 +149,11 @@ if (part === 'hand') {
     await page.waitForTimeout(1000)
     const b = await sound()
     if (kind === 'record') check(b.on === 1 && b.at > a.at, name, 'sounds', a.at.toFixed(2), 'to', b.at.toFixed(2), 'of', b.length.toFixed(1), 's')
+    await page.mouse.click(240, 120)
+    await page.waitForTimeout(700)
+    const held = await holds(`${name}, pause by click`)
+    await page.mouse.click(240, 120)
+    await until(`${name} goes on`, `l.word > ${held + 1}`)
     // Near its end, to hear it out.
     await page.evaluate(() => {
       for (const t of (window as unknown as { tapes: Set<HTMLMediaElement> }).tapes) if (!t.paused) t.currentTime = t.duration - 4

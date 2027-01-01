@@ -21,11 +21,12 @@ pieces = json.loads((folder / "texts.json").read_text())
 seeds = {int(k): int(s) for k, s in (j.split(":") for j in sys.argv[3:])}
 
 
-def faded(a, n=int(0.012 * RATE)):
+def faded(a, out=0.012):
+    """No click at the cuts. In fast, as some recordings begin with their first sound."""
     a = a.copy()
-    ramp = np.linspace(0, 1, n, dtype="f4")
-    a[:n] *= ramp
-    a[-n:] *= ramp[::-1]
+    i, o = int(0.003 * RATE), int(out * RATE)
+    a[:i] *= np.linspace(0, 1, i, dtype="f4")
+    a[-o:] *= np.linspace(1, 0, o, dtype="f4")
     return a
 
 
@@ -38,7 +39,8 @@ for k, piece in enumerate(pieces):
     voiced = [i for i, w in enumerate(piece["say"]) if w]
     # A dash that is not spoken hands its rest to the word before it.
     want = [max(piece["rest"][i:(voiced[n + 1] if n + 1 < len(voiced) else len(piece["say"]))]) for n, i in enumerate(voiced)]
-    parts, at, shift = [], max(0.0, times[0][0] - HEAD), HEAD - times[0][0] if times[0][0] > HEAD else 0.0
+    at, shift = max(0.0, times[0][0] - HEAD), HEAD - times[0][0]
+    parts = [np.zeros(int(max(0.0, shift) * RATE), "f4")]
     begins = [times[0][0] + shift]
     for n in range(1, len(voiced)):
         rest = next(((s, e) for s, e in quiet if abs(e - times[n][0]) < 0.03 and s > times[n - 1][0]), None)
@@ -47,7 +49,7 @@ for k, piece in enumerate(pieces):
             parts += [faded(a[int(at * RATE):int(middle * RATE)]), np.zeros(int(more * RATE), "f4")]
             at, shift, stretched = middle, shift + int(more * RATE) / RATE, stretched + 1
         begins.append(times[n][0] + shift)
-    parts += [faded(a[int(at * RATE):int(min(len(a) / RATE, times[-1][1] + 0.2) * RATE)], int(0.08 * RATE)), np.zeros(int((want[-1] - HEAD - 0.2) * RATE), "f4")]
+    parts += [faded(a[int(at * RATE):int(min(len(a) / RATE, times[-1][1] + 0.2) * RATE)], 0.08), np.zeros(int((want[-1] - HEAD - 0.2) * RATE), "f4")]
     sound = np.concatenate(parts)
     base = sum(map(len, books.setdefault(piece["book"], []))) / RATE
     mine = starts.setdefault(piece["book"], [])

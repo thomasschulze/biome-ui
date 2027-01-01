@@ -156,13 +156,25 @@ all recordings take after. To record again, for instance after a text has change
 
 1. Python 3.12 with `voxcpm`, `torch` (2.16, for the processor), `faster-whisper`, `transformers`, `pyloudnorm`, `imageio-ffmpeg` and
    `soundfile`, and the models named below, each in a folder of its own. `alike.py` needs `qwen-tts` in an environment of its own.
-2. `node scripts/voice/texts.ts > <folder>/texts.json` cuts the texts into 23 pieces, with today's spelling for the voice.
+2. `node scripts/voice/texts.ts > <folder>/texts.json` cuts the texts into 23 pieces, with today's spelling for the voice, and
+   another one for words it reads wrongly: it takes an opening "Die" for the English word.
 3. `say.py` speaks them (about ten seconds of work for a second of sound on six cores). Another seed gives another take.
 4. `check.py` writes down what a recogniser hears without knowing the text, and what sounds after the last word; `words.py`
-   finds when each word begins; `alike.py` compares the voice of each piece with the sample.
+   finds when each word begins and hears it once more by letters; `alike.py` compares the voice of each piece with the sample.
 5. `join.py` takes the best takes, gives all the same loudness, makes rests at verses and stanzas long enough, and writes the files.
+   `final.py` hears those files again and holds the word times against them.
 
-@@RESULT@@
+Measured on the finished files of 1 January 2027:
+
+- Six minutes of sound in four files, 1.40 MB, mono Opus at 32 kbit/s, -18 LUFS. Every piece is one of two to five takes, or the first
+  where that was clean; the title "Mondnacht" comes from another take than its poem.
+- **Voice:** the pieces lie at 155 to 178 Hz in the middle, the sample at 171. Likeness to the sample, with the middle of other voices taken off: 0.64 to 0.79;
+  voices of other people and models reach -0.37 to 0.46. Another voice made from the same description reaches 0.79, so the measure does not
+  tell those two apart.
+- **Words:** two recognisers, one that guesses words and one that only hears letters, found none left out, doubled or added, and
+  nothing that sounds after the last word. Whisper skips the title "Die Sterntaler", the other one hears it. No person has listened to it all yet.
+- **Word times:** all 768 are there and rise. After each of the 135 rests of 0.2 s or more the word begins with the sound, within 0.08 s. Against
+  Whisper's own times half are within 0.08 s and nine of ten within 0.17 s; where they are further apart, Whisper counts the rest to the word.
 
 ## How it is made
 

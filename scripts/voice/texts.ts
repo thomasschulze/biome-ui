@@ -21,6 +21,15 @@ const TODAY: [RegExp, string][] = [
   [/^dirs/, 'dir’s'],
   [/[„“”]/g, ''],
 ]
+/** Words it reads wrongly: an English th, Berge-schang, a dark or a swallowed o. */
+const SOUNDS: [RegExp, string][] = [
+  [/^Panther/, 'Panter'],
+  [/^Mondnacht/, 'Mond-Nacht'],
+  [/^Bergeshang/, 'Berges-Hang'],
+  [/^Mondenschein/, 'Monden-Schein'],
+]
+/** At the very beginning it takes "Die" for the English word. */
+const opening = (say: string[]) => say.map((w, i) => (i ? w : w.replace(/^Die$/, 'Di')))
 /** Two words with a breath between them that the old print does not show. */
 const BREATHS = ['hatte darin', 'mehr darin', 'Kind das', 'niemand du', 'Tage dränge', 'hat baut', 'ist wird', 'wandern wenn']
 /** In characters: a piece of prose, and how much verse is put together. */
@@ -51,7 +60,7 @@ const chunks: Chunk[] = BOOKS.flatMap((book) => {
     const gap = next ? next.line - w.line : 9
     const ends = /[.!?][“”]?$/.test(w.text)
     rest.push(!next || (gap > 1 && title(next.line)) ? REST.piece : gap > 1 ? (title(w.line) ? REST.title : REST.stanza) : ends ? REST.sentence : gap ? REST.verse : 0)
-    let text = voiced(i) ? TODAY.reduce((t, [old, now]) => t.replace(old, now), w.text) : ''
+    let text = voiced(i) ? [...TODAY, ...SOUNDS].reduce((t, [old, now]) => t.replace(old, now), w.text) : ''
     if (text && !/[.,:;!?]$/.test(text)) {
       // A dash is a breath: the word before it gets a comma, or the full stop that follows the dash.
       if (gap > 1) text += title(w.line) ? '.' : ','
@@ -70,7 +79,7 @@ const chunks: Chunk[] = BOOKS.flatMap((book) => {
     const next = ends[k + 1]
     const more = next !== undefined && rest[end] !== REST.piece && size(first, next) <= (book.name === 'grimm' ? PROSE : VERSE)
     if (more) return
-    found.push({ book: book.name, first, last: end, say: say.slice(first, end + 1), rest: rest.slice(first, end + 1) })
+    found.push({ book: book.name, first, last: end, say: opening(say.slice(first, end + 1)), rest: rest.slice(first, end + 1) })
     first = end + 1
   })
   return found

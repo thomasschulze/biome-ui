@@ -2,7 +2,8 @@
 text is laid along that (Viterbi). Needs the output of check.py and compares with Whisper's times in it.
 
 python words.py <folder of oliverguhr/wav2vec2-large-xlsr-53-german-cv13> <folder> [piece-seed ...]
-Writes "words" into <piece>-<seed>.json: start and end of each word in seconds."""
+Writes "words" into <piece>-<seed>.json: start and end of each word in seconds. Also prints the words whose letters it hears
+differently: unlike Whisper it knows no words, so it does not put a usual one for a rare one."""
 import json
 import pathlib
 import re
@@ -19,6 +20,7 @@ RATE, FRAME = 16000, 0.02
 home, folder = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 pieces = json.loads((folder / "texts.json").read_text())
 letters = json.loads((home / "vocab.json").read_text())
+sign = {i: c for c, i in letters.items() if len(c) == 1}
 blank, gap = letters.get("<pad>", letters.get("[PAD]", 0)), letters["|"]
 torch.set_num_threads(4)
 model = Wav2Vec2ForCTC.from_pretrained(home, use_safetensors=True).eval()
@@ -73,6 +75,14 @@ for take in sys.argv[3:] or sorted(p.stem for p in folder.glob("*-*.wav")):
         words.append([round(start, 3), round(max(end, start + 0.04), 3)])
     # It lets go of a last vowel long before the sound ends.
     words[-1][1] = round(max(words[-1][1], next((s for s, e in quiet if s >= words[-1][0] + 0.12 and e - s > 0.12), len(a) / RATE)), 3)
+    best = logp.argmax(-1)
+    heard = []
+    for w, (i, j) in zip(say, first):
+        part = best[max(0, held[i][0] - 2):held[j][1] + 3]
+        got = "".join(sign.get(int(x), "") for n, x in enumerate(part) if x not in (blank, gap) and (n == 0 or x != part[n - 1]))
+        want = "".join(sign[x] for x in ids[i:j + 1])
+        if re.sub(r"(.)\1", r"\1", got) != re.sub(r"(.)\1", r"\1", want):
+            heard.append(f"{want}/{got}")
     sure = float(np.mean([logp[held[i][0], ids[i]] for i in range(len(ids))]))
     file = folder / f"{take}.json"
     result = json.loads(file.read_text())
@@ -81,6 +91,6 @@ for take in sys.argv[3:] or sorted(p.stem for p in folder.glob("*-*.wav")):
     result.update(words=words, off=[round(x, 2) for x in off])
     file.write_text(json.dumps(result, ensure_ascii=False))
     far = [f"{w} {o:+.2f}" for w, o in zip(say, off) if abs(o) > 0.25]
-    print(f"{take}: sure {sure:.2f}, away from Whisper in the middle {np.median(np.abs(off)):.2f} s, far: {', '.join(far) or 'none'}", flush=True)
+    print(f"{take}: sure {sure:.2f}, away from Whisper in the middle {np.median(np.abs(off)):.2f} s, far: {', '.join(far) or 'none'}; letters: {', '.join(heard) or 'as written'}", flush=True)
 d = np.abs(apart)
 print(f"all {len(d)} words: half within {np.median(d):.2f} s, nine of ten within {np.percentile(d, 90):.2f} s")

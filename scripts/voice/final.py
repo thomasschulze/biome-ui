@@ -27,19 +27,27 @@ for book, times in starts.items():
     say = [w for p in pieces if p["book"] == book for w in p["say"]]
     assert len(say) == len(times), book
     spoken = [i for i, w in enumerate(say) if w]
-    heard = [(plain(w.word), w.start) for s in model.transcribe(a, language="de", beam_size=5, word_timestamps=True, condition_on_previous_text=False)[0] for w in s.words]
+    # Piece by piece: over a whole file it skips words now and then where its windows of 30 s meet.
+    heard = []
+    for p in pieces:
+        if p["book"] == book:
+            s = max(0, times[p["first"]] - 0.1)
+            e = times[p["last"] + 1] - 0.15 if p["last"] + 1 < len(times) else len(a) / RATE
+            got = model.transcribe(a[int(s * RATE):int(e * RATE)], language="de", beam_size=5, word_timestamps=True, condition_on_previous_text=False)[0]
+            heard += [(plain(w.word), s + w.start) for g in got for w in g.words]
     heard = [h for h in heard if h[0]]
     x, y = [plain(say[i]) for i in spoken], [h[0] for h in heard]
-    off = []
+    off, where = [], []
     print(f"{book}: {len(a) / RATE:.1f} s, {len(times)} words")
     for op, i, j, k, m in difflib.SequenceMatcher(None, x, y, False).get_opcodes():
         if op == "equal":
             off += [times[spoken[i + n]] - heard[k + n][1] for n in range(j - i)]
+            where += spoken[i:j]
         elif "".join(x[i:j]) != "".join(y[k:m]):
             at = times[spoken[min(i, len(spoken) - 1)]]
             print(f"  {at:.1f} s: '{' '.join(say[s] for s in spoken[i:j])}' heard as '{' '.join(y[k:m])}'")
     d = np.abs(off)
-    print(f"  {len(d)} words against Whisper: half within {np.median(d):.2f} s, nine of ten within {np.percentile(d, 90):.2f} s, most {d.max():.2f} s")
+    print(f"  {len(d)} words against Whisper: half within {np.median(d):.2f} s, nine of ten within {np.percentile(d, 90):.2f} s, over 0.4 s: {', '.join(f'{say[i]} {times[i]:.1f} s ({o:+.2f})' for i, o in zip(where, off) if abs(o) > 0.4) or 'none'}")
     begins = np.array([times[i] for i in spoken])
     ends = [e for s, e in rests(a, RATE) if e - s >= 0.2 and e < len(a) / RATE - 0.05]
     gap = [float(begins[np.abs(begins - e).argmin()] - e) for e in ends]
