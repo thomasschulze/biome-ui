@@ -167,7 +167,7 @@ export class Director {
     this.focus = 'day'
     this.sinceDay = 0
     this.warned = false
-    this.onTell('Dein Tag: 9:30 Zahnarzt, 12 Uhr Essen mit Anna, 15 Uhr Besprechung. Um drei regnet es.')
+    this.onTell('Dein Tag: 9:30 Zahnarzt, Mittag mit Anna, 15 Uhr Besprechung. Um 14:30 regnet es.')
   }
 
   /** The day passes outside once; the gaze along the window then chooses the hour. */

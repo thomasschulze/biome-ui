@@ -139,5 +139,6 @@ nothing about a real card. What can be counted:
   uneven brightness from trembling drops) and *Photometric model of a rain drop* (2004, a drop gathers light from a wide
   angle); Marshall and Palmer (1948, many small drops, few large); Atlas and others (1973, fall speed by size); Rayleigh's
   formula for how fast a drop trembles; Schneider and Vos, *Real-time volumetric cloudscapes of Horizon Zero Dawn* (2015,
-  noise for the cloud, and for the sky outside the window); Yarin, *Drop impact dynamics* (2006, crown and jet).
+  noise for the cloud, and for the sky outside the window); Ulichney, *The void-and-cluster method for dither array
+  generation* (1993, grain of the cloud); Yarin, *Drop impact dynamics* (2006, crown and jet).
 - **Fonts, SIL Open Font License 1.1**, from the `@fontsource` packages: Newsreader (A), Hanken Grotesk (B), Marcellus (C).
