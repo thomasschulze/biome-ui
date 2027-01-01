@@ -17,8 +17,21 @@ const rad = Math.PI / 180
 const SHELF = { view: [-15, 18, -19.5, -3], fine: 62 } as const
 const ROW = { view: [1.5, 11.5, -13.5, -7.5], fine: 110 } as const
 
-const NAMES = ['shelf_day', 'shelf_lamp', 'shelf_albedo', 'shelf_cast', 'shelf_overcast', 'shelf_evening', 'row_day', 'row_lamp', 'row_albedo', 'row_cast', 'row_overcast', 'row_evening'] as const
+const NAMES = ['shelf_fine', 'shelf_half', 'row_day', 'row_lamp', 'row_albedo', 'row_cast', 'row_overcast', 'row_evening'] as const
 type Maps = Record<(typeof NAMES)[number], Texture>
+type Layer = 'day' | 'albedo' | 'lamp' | 'cast' | 'overcast' | 'evening'
+/**
+ * Those of the sideboard share two files, as WebGPU lets a shader read 16 pictures and the room needs the others. Column and
+ * row from above, how many of each there are, and how often the picture was halved.
+ */
+const SHARED: Record<Layer, readonly [map: 'shelf_fine' | 'shelf_half', column: number, row: number, columns: number, rows: number, halved: number]> = {
+  day: ['shelf_fine', 0, 0, 1, 2, 0],
+  albedo: ['shelf_fine', 0, 1, 1, 2, 0],
+  lamp: ['shelf_half', 0, 0, 2, 2, 1],
+  cast: ['shelf_half', 1, 0, 2, 2, 1],
+  overcast: ['shelf_half', 0, 1, 2, 2, 1],
+  evening: ['shelf_half', 1, 1, 2, 2, 1],
+}
 
 /** Borders of the picture of the sideboard as planes through the eyes: how far inside each of them a corner lies. */
 const borders = ([x, y, z]: Corner): number[] => {
@@ -63,17 +76,22 @@ const build = (light: Light, maps: Maps): Shelf => {
       )
     // Levels by hand, as inside a branch nothing can be compared with the pixel beside.
     const level = max(log2(float(fine / rad).div(sharpness)), 0)
-    const less = (n: number) => max(level.sub(n), 0)
-    const read = (map: Texture, q: N, l: N, power: number) => texture(map, q).level(l).rgb.pow(power)
+    const read = (layer: Layer, q: N, power: number) => {
+      if (name === 'row') return texture(maps[`row_${layer}`], q).level(layer === 'cast' ? 0 : layer === 'lamp' || layer === 'evening' ? max(level.sub(1), 0) : level).rgb.pow(power)
+      const [map, column, line, columns, rows, halved] = SHARED[layer]
+      // A little inside its borders, so that the neighbour in the file does not show.
+      const inner = q.clamp(0.002, 0.998).add(vec2(column, rows - 1 - line)).div(vec2(columns, rows))
+      return texture(maps[map], inner).level(max(level.sub(halved), 0)).rgb.pow(power)
+    }
     return {
       at,
       seen: (q: N) => {
-        const shadow = mix(float(1), texture(maps[`${name}_cast`], q).level(0).r, landed)
-        const of = (layer: 'day' | 'overcast' | 'evening') => read(maps[`${name}_${layer}`], q, level, 4).mul(info[`${name}_${layer}`])
+        const shadow = mix(float(1), read('cast', q, 1).r, landed)
+        const of = (layer: 'day' | 'overcast' | 'evening') => read(layer, q, 4).mul(info[`${name}_${layer}`])
         const day = weathered(of('day'), () => of('overcast'), () => of('evening')).mul(light.dayGain).mul(shadow)
-        return tone(day.add(read(maps[`${name}_lamp`], q, less(1), 4).mul(info[`${name}_lamp`]).mul(light.lampColour)))
+        return tone(day.add(read('lamp', q, 4).mul(info[`${name}_lamp`]).mul(light.lampColour)))
       },
-      albedo: (q: N) => read(maps[`${name}_albedo`], q, level, 2.2),
+      albedo: (q: N) => read('albedo', q, 2.2),
     }
   }
   const shelf = part(SHELF, 'shelf')

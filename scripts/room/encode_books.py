@@ -40,6 +40,7 @@ def blur(a, r):
 # The weather in the window of B, if it has been rendered too.
 LAYERS = ['day', 'lamp'] + [l for l in ('overcast', 'evening') if os.path.exists(f'{SRC}/row_{l}.exr')]
 info = {}
+sheets = {}
 for what, name in (('room', 'shelf'), ('row', 'row')):
     for layer in LAYERS:
         a = read(f'{what}_{layer}')
@@ -48,14 +49,25 @@ for what, name in (('room', 'shelf'), ('row', 'row')):
             a = (np.roll(a, 1, 0) + 2 * a + np.roll(a, -1, 0)) / 4
         peak = float(np.percentile(a, 99.9))
         info[f'{name}_{layer}'] = round(peak, 4)
-        save((np.maximum(a, 0) / peak) ** (1 / 4), f'{name}_{layer}', 90 if layer in ('day', 'lamp') else 84)
-    save(np.clip(read(f'{what}_albedo'), 0, 1) ** (1 / 2.2), f'{name}_albedo', 84)
+        sheets[f'{name}_{layer}'] = (np.maximum(a, 0) / peak) ** (1 / 4)
+    sheets[f'{name}_albedo'] = np.clip(read(f'{what}_albedo'), 0, 1) ** (1 / 2.2)
     open_ = read(f'open_{what}')
     day = smaller(read(f'{what}_day'), open_.shape)
     share = (open_.mean(2) + 0.002) / (day.mean(2) + 0.002)
     share = blur(np.clip(share, 0, 1), 2)
     print(name, 'shadow', share.min(), np.median(share))
-    save(np.repeat(share[..., None], 3, 2), f'{name}_cast', 88)
+    sheets[f'{name}_cast'] = np.repeat(share[..., None], 3, 2)
+
+for name, a in sheets.items():
+    if name.startswith('row'):
+        save(a, name, {'day': 90, 'lamp': 90, 'cast': 88}.get(name[4:], 84))
+# The sideboard is drawn with everything else that lies on the room, and a shader may read no more than 16 pictures. So its
+# own are two: day above colour, and at half the size lamp, shadow, overcast and evening.
+half = sheets['shelf_lamp'].shape
+even = lambda a: np.stack([np.asarray(Image.fromarray(a[..., i].astype('f4')).resize(half[1::-1], Image.BOX if a.shape[0] > half[0] else Image.BILINEAR)) for i in range(3)], -1)
+save(np.concatenate([sheets['shelf_day'], sheets['shelf_albedo']]), 'shelf_fine', 90)
+rest = [even(sheets.get(f'shelf_{n}', sheets['shelf_day'])) for n in ('lamp', 'cast', 'overcast', 'evening')]
+save(np.concatenate([np.concatenate(rest[:2], 1), np.concatenate(rest[2:], 1)]), 'shelf_half', 90)
 
 # Which way the ball looks at each pixel, then the six sides that explain what is seen best. Axes as in three.js.
 for layer in LAYERS:

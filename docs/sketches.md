@@ -82,6 +82,8 @@ A and C still play a script: Enter or a click is the gesture, the pointer at the
 - **Checks:** `node scripts/books.ts <address> <folder> <marks|plain|none> <hand|speech>` has it read aloud with a stand-in for
   the voice. `node scripts/hand.ts <address> <folder>` uses it as a person would and prints what is there;
   `node scripts/window.ts <address> <folder> <ask|look|back>` does so with the window.
+  They run on WebGPU and fail on any error in the console, also when a shader is refused. Clips and stills come from WebGL, which
+  forgives more: a good picture there proves nothing for WebGPU.
 
 ## The books that read aloud
 
@@ -90,8 +92,9 @@ A and C still play a script: Enter or a click is the gesture, the pointer at the
   and no old picture. 16 volumes keep their rendered light; four books are our own, drawn in the browser in the light that
   falls on a white ball in front of the row. The shadow of the open book is rendered too. `encode_books.py` makes the files for
   the browser. The row stands 5 cm further right than before, to leave room for the words. If the window, the light or the
-  sideboard in `room.py` changes, these pictures have to be made again. `shelf_*`, `row_*` and `ball_*` are there for `overcast` and
-  `evening` too, and are blended with the sunny day as the pictures of the room are, so that book and row stand in the weather of the window.
+  sideboard in `room.py` changes, these pictures have to be made again. There is one for each weather of the window,
+  blended as the pictures of the room are, so that book and row stand in the weather outside. WebGPU lets a shader read 16 pictures and no
+  more, so the six of the sideboard share two files (`SHARED` in `shelf.ts`); with them the room reads 16: one more would leave it empty.
 - **Where it is computed:** only triangles that may reach into the picture of the sideboard carry the sharper picture and the light of
   the books (`part` of `Room.tsx`, `onShelf` in `shelf.ts`); the rest of the room costs what it did without them.
 - **The book as a body** (`src/licht/books/pose.ts`): everything is drawn in the plane across the book and pulled up to its

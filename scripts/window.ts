@@ -14,6 +14,8 @@ const browser = await launch()
 const page = await browser.newPage({ viewport: SIZE })
 page.on('pageerror', (e) => console.log('page:', e.message))
 page.on('console', (m) => {
+  // A shader the card refuses leaves the rest running: the picture is wrong, the state is not.
+  if (m.type() === 'error') process.exitCode = 1
   if (m.type() === 'error' || m.type() === 'warning') console.log(`${m.type()}:`, m.text().slice(0, 400))
 })
 await page.goto(`${address}/?sketch=b&quality=${quality}&renderer=${renderer}`)
