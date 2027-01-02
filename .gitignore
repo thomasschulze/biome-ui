@@ -2,3 +2,4 @@ node_modules/
 dist/
 film/
 __pycache__/
+public/ears/
