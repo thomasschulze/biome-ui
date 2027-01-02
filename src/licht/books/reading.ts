@@ -8,6 +8,7 @@ import type { Director } from '../director.ts'
 import { Tide } from '../tide.ts'
 import type { Printed } from './pages.ts'
 import { WAY } from './pose.ts'
+import { play, position, ready, recorded, stop } from './record.ts'
 import row from './row.json'
 import { layOut, spoken, wordAt, type Script } from './script.ts'
 import { BOOKS, type Book } from './texts.ts'
@@ -85,6 +86,8 @@ export class Reading {
   private voice: 'none' | 'asked' | 'speaks' = 'none'
   /** It says by itself where it is. */
   private marks = false
+  /** When each word begins, while the recording is played. */
+  private starts: number[] | null = null
   private over = 0
   private typed = ''
   private message = ''
@@ -93,7 +96,7 @@ export class Reading {
   private turned = false
 
   reset(): void {
-    hush()
+    this.hold()
     Object.assign(this, { pick: -1, chosen: -1, paused: false, word: -1, script: null, printed: null, spread: 0, next: -1, called: false, since: 0, wait: 0, beam: 0.35, clock: 0, pace: 1, voice: 'none', over: 0, typed: '', message: '', shown: '', dropped: '' })
     this.out.fill(0)
   }
@@ -184,6 +187,7 @@ export class Reading {
     this.paused = false
     this.over = 0
     this.heard = i + 1
+    if (!this.mute) ready(b.name)
     this.next = i
     // What was said at rest is read first, then the eyes go over.
     this.wait = d.focus === 'rest' || d.focus === 'lamp' ? 1.1 : 0
@@ -192,6 +196,8 @@ export class Reading {
   }
   private hold(): void {
     hush()
+    stop()
+    this.starts = null
     this.voice = 'none'
   }
   private pause(d: Director): void {
@@ -233,6 +239,18 @@ export class Reading {
     const w = s?.words[this.word]
     if (!s || !w) return
     this.clock = this.partTime = 0
+    const { name } = BOOKS[this.chosen] as Book
+    this.starts = this.mute ? null : recorded(name, s.words.length)
+    if (this.starts) {
+      this.voice = 'asked'
+      // A little before the word, so that its first sound is whole.
+      play(name, (this.starts[this.word] as number) - 0.08, {
+        start: () => (this.voice = 'speaks'),
+        end: () => this.after(s.words.length - 1),
+        fail: () => this.utter(),
+      })
+      return
+    }
     if (this.mute || !germanVoice()) {
       if (!this.mute && !this.message) this.message = SILENT
       this.voice = 'none'
@@ -267,6 +285,14 @@ export class Reading {
     if (i <= this.word) return
     this.word = i
     this.clock = 0
+  }
+  /** The recording is ahead: on to the word it has begun. */
+  private follow(starts: number[]): void {
+    const t = position()
+    let i = this.word
+    while (i + 1 < starts.length && (starts[i + 1] as number) <= t) i++
+    this.reach(i)
+    this.clock = t - (starts[this.word] as number)
   }
   private after(last: number): void {
     const s = this.script
@@ -343,8 +369,10 @@ export class Reading {
     const s = this.script
     if (!s || this.chosen < 0) return
     const silent = this.voice === 'none'
+    const { starts } = this
     if (this.voice === 'speaks') this.partTime += dt
-    if (this.chosen === this.next && !this.paused && !this.over && (silent || (this.voice === 'speaks' && !this.marks))) {
+    if (starts && this.voice === 'speaks') this.follow(starts)
+    else if (!starts && this.chosen === this.next && !this.paused && !this.over && (silent || (this.voice === 'speaks' && !this.marks))) {
       this.clock += dt * (silent ? 1 : this.pace)
       const w = s.words[this.word]
       const part = w && s.parts[w.part]
@@ -357,7 +385,8 @@ export class Reading {
     const w = s.words[this.word]
     if (!w) return
     const upcoming = s.words[this.word + 1]
-    const last = upcoming && upcoming.line > w.line && this.clock > w.time - 0.2 && !this.marks ? upcoming.line : w.line
+    const soon = starts ? (starts[this.word + 1] ?? 1e9) - position() < 0.3 && this.voice === 'speaks' : this.clock > w.time - 0.2 && !this.marks
+    const last = upcoming && upcoming.line > w.line && soon ? upcoming.line : w.line
     const { fresh } = bookTides
     if (last > (lights.last.value as number)) {
       for (let l = Math.max(0, (lights.last.value as number) + 1, last - ROWS + 2); l <= last; l++) writeLine(l, s.lines[l] as string)
